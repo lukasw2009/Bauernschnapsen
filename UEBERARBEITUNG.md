@@ -1,5 +1,17 @@
 # Überarbeitungen
 
+## 5. November 2026 · Halbierer-Ergebnisse und bearbeitbare Rundenauswertungen
+
+Halbierer werden immer gegen den ausdrücklich erfassten Ansager gewertet, auch im selben Team. Gewinnt der Ansager, verliert die Halbiererrolle; verliert der Ansager, gewinnt sie. Persönliche Plus-/Minuspunkte und die Halbierer-Siegquote verwenden gemeinsam dieses Ergebnis und den tatsächlichen Punktewert der Runde. Das gilt allgemein für jede Spielart und berücksichtigt Rundung und Restpunkte. Drei Punkte für einen halbierten Schnapser sind ein Beispiel, kein fest eingestellter Halbiererwert.
+
+Bei derselben Person als Ansager und Halbierer bleibt die Auswahl zulässig. In der Gesamtbilanz zählt die Ansage einmal; die separat gezeigte Halbiererrolle ist gegensätzlich und wird nicht zusätzlich addiert. Ohne bekannten Ansager wird die Halbiererrolle gezählt, aber nicht als gewonnene oder verlorene Rolle mit persönlichen Punkten angenommen. Fleck und Doppelfleck bleiben bei ihrer bisherigen Teamwertung. Die sichtbaren Hinweise unterscheiden Team-Rundensiege von Rollen-Ergebnissen.
+
+Die Statistikverwaltung ergänzt Suche und das Hinzufügen, Bearbeiten, Ausschließen, Wiederaufnehmen und Zurücksetzen einzelner Rundenauswertungen. Originale bleiben erhalten; manuelle Ergänzungen können gelöscht werden. Die Korrektur betrifft Runden, Teilnahmen, Rundensiege, Rollen und persönliche Punkte. Originalverläufe, laufende Spielstände, vollständige Partieresultate und Bommerl werden dadurch nicht verändert.
+
+Bei drei Spielern können manuelle Statistikeinträge die tatsächlich verbuchten Punkte jedes einzelnen Gewinners ausdrücklich speichern. Gültige eigene Gewinnerwerte haben bei der Auswertung Vorrang vor alten Punkteständen. Der höchste Gewinnabzug entspricht dem tatsächlichen Rundenwert.
+
+JSON-Backups enthalten die Statistikanpassungen. CSV unterscheidet Originale, korrigierte Auswertungen, manuelle Einträge und ausgeschlossene Runden und weist die einzelnen Rollenbilanzen aus. Ein fehlgeschlagener Backup-Import übernimmt die neuen Daten nicht. Die Oberfläche erhält größere Namensschaltflächen, sichtbare Eingabefokusse und besser lesbare Hinweise. Der Offlinecache wird mit der vollständigen Oberfläche auf `v27-20261105` erweitert.
+
 ## 21. Oktober 2026 · Persönliche Punkte aus tatsächlichen Abzügen
 
 Plus- und Minuspunkte werden nur persönlich erfassten Ansagern, Fleckern, Doppelfleckern und Halbierern zugeordnet. Ein Spielpartner ohne eigene Rolle erhält keine persönlichen Punkte. Reines Normal zählt persönlich immer **0**. Teilnahme, Spielhäufigkeit und die Änderung des Spielstands bleiben davon getrennt.

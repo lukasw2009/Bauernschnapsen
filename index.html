@@ -11,6 +11,7 @@
   <title>Bauernschnapsen · Dein Spielzettel</title>
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="redesign.css">
+  <link rel="stylesheet" href="stats-editor.css">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" sizes="180x180">
@@ -186,6 +187,7 @@
         <div id="statsTabs" class="subNav"><button data-stats="overview">Übersicht</button><button data-stats="players">Spieler</button><button data-stats="teams">Teams</button><button data-stats="types">Ansagen</button></div>
         <button id="statsFilterToggle" class="btn secondary toolbarBtn" type="button">Filter</button>
       </div>
+      <div id="statsEditor"></div>
       <div id="statsFilterCard" class="card hidden">
         <div class="filterGrid">
           <div class="field"><span class="label">Regelprofil</span><select id="statsProfile"></select></div>
@@ -321,7 +323,9 @@
 
 <div id="updateToast" class="updateToast hidden"><div><strong>Neue Version verfügbar</strong><span>App aktualisieren?</span></div><button id="applyUpdate" class="btn good" type="button">Aktualisieren</button></div>
 
+<script src="stat-records.js"></script>
 <script src="announcement-stats.js"></script>
+<script src="stats-editor.js"></script>
 <script src="app.js"></script>
 <script src="redesign.js"></script>
 <script src="accessibility.js"></script>

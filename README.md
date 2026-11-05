@@ -48,14 +48,26 @@ In der Statistik lässt sich ein Spielername zum persönlichen Profil öffnen. D
 
 Persönliche Plus- und Minuspunkte erhält nur, wer in der Runde ausdrücklich als Ansager, Flecker, Doppelflecker oder Halbierer erfasst wurde. Spielpartner ohne eigene Rolle erhalten keine persönlichen Punkte. **Reines Normal zählt persönlich immer 0**, auch wenn sich der Spielstand verändert. Die Bilanz ist Plus minus Minus.
 
-Zu zweit und zu viert zählt der **tatsächliche Punkteabzug der Gewinnerseite**. Hat sie noch 2 Restpunkte, ergeben sich für eine persönlich erfasste Gewinnerrolle **+2** und für eine persönlich erfasste Verliererrolle **−2**. Das gilt auch dann, wenn die Ansage samt Doppelfleck rechnerisch mehr Punkte wert wäre. Die Statistik übernimmt den wirklichen Abzug und vervielfacht ihn nicht erneut.
+**Halbierer werden gegen den Ansager gewertet, unabhängig vom Team.** Gewinnt der Ansager, erhält er Pluspunkte und der Halbierer Minuspunkte. Verliert der Ansager, erhält er Minuspunkte und der Halbierer Pluspunkte. Ein halbierter Schnapser mit 3 tatsächlich verbuchten Punkten ergibt beispielsweise +3/−3 beziehungsweise −3/+3. Für andere Spielarten gilt deren eigener tatsächlicher Wert, etwa 5 bei einem aufgerundeten halbierten Land; bei nur 2 Restpunkten bleiben es 2. Die Halbierer-Siegquote folgt demselben Gegen-Ergebnis. Ohne bekannten Ansager bleibt die Halbierung gezählt, aber Ergebnis, Quote und persönliche Punkte werden nicht angenommen. Fleck und Doppelfleck folgen weiterhin dem Team-Ergebnis.
 
-Zu dritt erhält eine Gewinnerrolle den tatsächlichen Abzug ihres eigenen Punktekontos als Pluspunkte. Für eine Verliererrolle gilt der größte einzelne Abzug der Gewinner als verlorener Einsatz; die Abzüge mehrerer Gewinner werden nicht addiert. Wer in derselben Runde Ansager und Halbierer ist, erhält die persönlichen Punkte insgesamt nur einmal. Einzelne Rollenauswertungen sind Teilmengen der persönlichen Bilanz und werden nicht zusätzlich addiert. Punktekorrekturen zählen nicht als gespielte Runden.
+Zu zweit und zu viert ist die Werthöhe der **tatsächliche Punkteabzug der Gewinnerseite**. Hat sie noch 2 Restpunkte, zählen persönlich nur +2 oder −2 entsprechend der Rolle. Das gilt auch dann, wenn die Ansage rechnerisch mehr Punkte wert wäre. Die Statistik vervielfacht den wirklichen Abzug nicht erneut.
+
+Zu dritt bestimmt der tatsächliche Abzug des eigenen Gewinnkontos die Werthöhe eines Gewinnspielers; für die anderen Spieler gilt der größte einzelne Gewinnerabzug als Einsatz, keine Summe mehrerer Abzüge. Bei manuell korrigierten Statistikrunden lassen sich die einzelnen Gewinnabzüge ausdrücklich angeben. Das Vorzeichen folgt der jeweiligen Rolle, beim Halbierer also gegen den Ansager. Ist dieselbe Person Ansager und Halbierer, zählt in ihrer Gesamtbilanz einmal das Ansager-Ergebnis. Die separate Halbiererrolle bleibt gegensätzlich; die Rollenansichten werden nicht addiert. Die Rundensiegquote zählt weiterhin das Team-Ergebnis. Punktekorrekturen zählen nicht als gespielte Runden.
 
 Bei älteren Runden ohne zuverlässig gespeicherte Punktestände lässt sich der tatsächliche Abzug nicht immer rekonstruieren. Dann verwendet die App den vorhandenen Rundenwert; eine nachträgliche Begrenzung auf unbekannte Restpunkte wird nicht erfunden. Fehlende persönliche Rollen werden weiterhin nicht ergänzt.
+
+## Einzelne Statistikauswertungen bearbeiten
+
+In der Statistikverwaltung lassen sich Einträge suchen, ergänzen und bearbeiten: Spielart, Regelprofil, beteiligte Spieler und Seiten, Rollen, Rundenergebnis sowie Regelwert und tatsächlich verbuchte Punkte. Zu dritt können die tatsächlichen Abzüge der einzelnen Gewinner unterschiedlich sein; der höchste einzelne Wert entspricht den tatsächlichen Rundenpunkten.
+
+Eine gespielte Runde kann für die Auswertung korrigiert oder ausgeschlossen werden. Ihre Originalfassung lässt sich wiederherstellen; ausgeschlossene Einträge lassen sich wieder aufnehmen. Manuell ergänzte Statistikrunden können gelöscht werden. Änderungen betreffen Rundenhäufigkeit, Teilnahmen, Rundensiege, Rollen und persönliche Punkte. **Originalverlauf, laufender Spielstand, abgeschlossene Partieresultate und Bommerl bleiben unverändert** und beruhen weiter auf den tatsächlich gespeicherten Spielen.
+
+Ein JSON-Backup enthält auch diese Statistikanpassungen. Der CSV-Export kennzeichnet manuelle Einträge, wirksame Korrekturen und ausgeschlossene Runden und zeigt die Bilanzen der einzelnen Rollen. Ausgeschlossene Einträge bleiben dort als solche erkennbar, zählen aber nicht zur Statistikauswertung.
 
 ## Daten bei einer Aktualisierung behalten
 
 Vor dem Ersetzen der bisherigen App unter **Mehr → Daten → Backup** eine JSON-Datei speichern. Die neue Version unter derselben Adresse im selben Browser verwenden: lokale Daten sind an Protokoll, Host und Port gebunden. Bei einer neuen Adresse oder einem anderen Browser das Backup importieren; der Import ersetzt die dort vorhandenen Daten.
+
+Ein Import wird erst nach bestätigtem Speichern übernommen. Schlägt das Speichern fehl, bleiben die bisherigen Daten aktiv.
 
 Die App speichert lokal im Browser und synchronisiert nicht zwischen Geräten. Browserdaten nicht löschen, wenn keine Sicherung vorhanden ist. Bestehende Speicherkennungen und die bisherigen Spielregeln bleiben erhalten. Änderungen dieser Fassung stehen in [UEBERARBEITUNG.md](UEBERARBEITUNG.md).

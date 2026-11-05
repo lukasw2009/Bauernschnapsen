@@ -85,7 +85,37 @@
   function playerPoints(round, id) {
     const value = roundPoints(round), playerId = idOf(id);
     if (!round?.threePlayer || sideOf(round, playerId) !== Number(round.winner)) return value;
+    const map = round.effectivePlayerPoints;
+    if (map && typeof map === 'object' && !Array.isArray(map) && Object.prototype.hasOwnProperty.call(map, playerId)) {
+      const explicit = nonNegative(map[playerId]);
+      if (explicit !== null && explicit <= nominalPoints(round) && explicit <= value) return explicit;
+    }
     return boardDelta(round, playerBoardIndex(round, playerId)) ?? value;
+  }
+  function roundActors(round) {
+    const declarerId = declarationApplies(round) ? idOf(round.declarerId) : null;
+    const distinctActors = Number(round.roleModelVersion) >= 2;
+    const initialId = isFleckRound(round) ? idOf(round.fleckerId) : null;
+    const fleckerId = distinctActors && initialId === declarerId ? null : initialId;
+    const doubleId = isDoubleFleckRound(round) ? idOf(round.doubleFleckerId) : null;
+    return {
+      declarations: declarerId,
+      flecks: fleckerId,
+      doubleFlecks: doubleId !== fleckerId && (!distinctActors || doubleId !== declarerId) ? doubleId : null,
+      halves: isHalfRound(round) ? idOf(round.halverId) : null
+    };
+  }
+  function roleOutcome(round, role, id) {
+    const unknown = { known: false, won: null, points: null, signedPoints: null };
+    if (!round || typeof round !== 'object' || !roleKeys.includes(role)) return unknown;
+    const actors = roundActors(round), actorId = id === undefined ? actors[role] : idOf(id);
+    const winner = Number(round.winner), actorSide = sideOf(round, actorId);
+    if (actorId === null || actors[role] !== actorId || !actorSide || (winner !== 1 && winner !== 2)) return unknown;
+    const outcomeSide = role === 'halves' ? sideOf(round, actors.declarations) : actorSide;
+    if (!outcomeSide) return unknown;
+    const won = role === 'halves' ? outcomeSide !== winner : outcomeSide === winner;
+    const points = playerPoints(round, actorId);
+    return { known: true, won, points, signedPoints: points === 0 ? 0 : (won ? points : -points) };
   }
   function newOutcome() {
     return { count: 0, wins: 0, losses: 0, outcomes: 0, pointsWon: 0, pointsLost: 0 };
@@ -95,12 +125,12 @@
     return { ...outcome, net: outcome.pointsWon - outcome.pointsLost,
       winRate: outcome.outcomes ? percent(outcome.wins, outcome.outcomes) : null };
   }
-  function addRole(outcome, side, winner, points) {
+  function addRole(outcome, result) {
     outcome.count++;
-    if (!side || (winner !== 1 && winner !== 2)) return;
+    if (!result.known) return;
     outcome.outcomes++;
-    if (side === winner) { outcome.wins++; outcome.pointsWon += points; }
-    else { outcome.losses++; outcome.pointsLost += points; }
+    if (result.won) { outcome.wins++; outcome.pointsWon += result.points; }
+    else { outcome.losses++; outcome.pointsLost += result.points; }
   }
   function newParticipant() {
     return { participations: 0, roundWins: 0, roundLosses: 0, teamOutcomes: 0,
@@ -114,12 +144,12 @@
     if (side === winner) entry.roundWins++;
     else entry.roundLosses++;
   }
-  function addPersonalPoints(entry, side, winner, points) {
+  function addPersonalPoints(entry, result) {
     entry.pointRounds++;
-    if (!side || (winner !== 1 && winner !== 2)) return;
+    if (!result.known) return;
     entry.pointOutcomes++;
-    if (side === winner) { entry.pointWins++; entry.pointsWon += points; }
-    else { entry.pointLosses++; entry.pointsLost += points; }
+    if (result.won) { entry.pointWins++; entry.pointsWon += result.points; }
+    else { entry.pointLosses++; entry.pointsLost += result.points; }
   }
   function finishParticipant(entry, ownDeclarations) {
     const roles = Object.fromEntries(roleKeys.map(key => [key, finishOutcome(entry.roles[key])]));
@@ -209,28 +239,18 @@
       if (flecked) { totals.fleckRounds++; overall.fleckRounds++; }
       if (doubled) { totals.totalDoubleFleckRounds++; overall.totalDoubleFleckRounds++; }
       if (halved) { totals.totalHalfRounds++; overall.totalHalfRounds++; }
-      const declarerId = applies ? idOf(round.declarerId) : null;
-      const distinctActors = Number(round.roleModelVersion) >= 2;
-      const initialId = flecked ? idOf(round.fleckerId) : null;
-      const fleckerId = distinctActors && initialId === declarerId ? null : initialId;
-      const doubleId = doubled ? idOf(round.doubleFleckerId) : null;
-      const actors = {
-        declarations: declarerId,
-        flecks: fleckerId,
-        doubleFlecks: doubleId !== fleckerId && (!distinctActors || doubleId !== declarerId) ? doubleId : null,
-        halves: halved ? idOf(round.halverId) : null
-      };
+      const actors = roundActors(round);
       new Set(Object.values(actors).filter(id => id !== null)).forEach(id => {
-        const person = ensurePerson(id), personalType = ensurePersonalType(person, type), side = sideOf(round, id);
-        const value = playerPoints(round, id);
-        addPersonalPoints(person, side, winner, value); addPersonalPoints(personalType, side, winner, value);
+        const person = ensurePerson(id), personalType = ensurePersonalType(person, type);
+        // Ansage hat bei überlappenden Rollen Vorrang; jede Person zählt insgesamt einmal.
+        const primaryRole = roleKeys.find(role => actors[role] === id), result = roleOutcome(round, primaryRole, id);
+        addPersonalPoints(person, result); addPersonalPoints(personalType, result);
       });
       roleKeys.forEach(role => {
         const id = actors[role]; if (id === null) return;
-        const person = ensurePerson(id), personalType = ensurePersonalType(person, type), side = sideOf(round, id);
-        const value = playerPoints(round, id);
-        addRole(person.roles[role], side, winner, value); addRole(personalType.roles[role], side, winner, value);
-        addRole(totals.roles[role], side, winner, value); addRole(overall.roles[role], side, winner, value);
+        const person = ensurePerson(id), personalType = ensurePersonalType(person, type), result = roleOutcome(round, role, id);
+        addRole(person.roles[role], result); addRole(personalType.roles[role], result);
+        addRole(totals.roles[role], result); addRole(overall.roles[role], result);
       });
     });
     function finishTotals(entry) {
@@ -327,7 +347,7 @@
       <div class="announcementPlayerBody"><p class="small">Persönliche Rollenpunkte: ${pointLine(person)}<br>Eigene Ansagen: ${outcomeText(person.roles.declarations)} · ${pointLine(person.roles.declarations)}</p>
       ${person.types.length ? `<div class="announcementBreakdown">${person.types.map(type => `<div class="announcementPersonalType" data-announcement-type="${esc(type.type)}" data-declarer-id="${esc(person.id)}" ${personalAttributes(type)}><div class="announcementTypeHead"><strong>${esc(type.type)}</strong><span>${type.participations} Runden</span></div><div class="small">Persönliche Rollenpunkte: ${pointLine(type)}<br>Eigene Ansagen: ${outcomeText(type.roles.declarations)} · ${pointLine(type.roles.declarations)}<br>${type.flecks}× Fleck · ${type.doubleFlecks}× Doppelfleck · ${type.halves}× halbiert</div></div>`).join('')}</div>` : '<p class="small">Noch keine Runden oder erfassten Rollen.</p>'}
       </div></details>`).join('');
-    mount.innerHTML = `<h2>Persönliche Punkte & Rollen</h2><p class="small announcementIntro">Namen antippen öffnet das Spielerprofil. Persönliche Punkte zählen nur für erfasste eigene Rollen, pro Person und Runde einmal. Reines Normal und bloßes Mitspielen geben keine persönlichen Punkte. Bilanz = Pluspunkte minus Minuspunkte.</p>${coverage(stats)}${details || '<p class="small">Noch keine Spieler erfasst.</p>'}`;
+    mount.innerHTML = `<h2>Persönliche Punkte & Rollen</h2><p class="small announcementIntro">Namen antippen öffnet das Spielerprofil. Persönliche Punkte zählen nur für erfasste eigene Rollen, pro Person und Runde einmal. Reines Normal und bloßes Mitspielen geben keine persönlichen Punkte. Bilanz = Pluspunkte minus Minuspunkte. Halbierer werden gegen den Ansager gewertet, auch im selben Team; ohne bekannten Ansager bleibt das Halbierergebnis offen.</p>${coverage(stats)}${details || '<p class="small">Noch keine Spieler erfasst.</p>'}`;
   }
   function metricValue(entry, metric) {
     if (roleKeys.includes(metric)) return `${entry.value}×`;
@@ -345,7 +365,7 @@
     const leading = result.leaders.length ? `<p class="announcementLeaderHeadline">${names} ${result.leaders.length > 1 ? 'liegen gleichauf' : 'führt'}: <strong>${metricValue(result.leaders[0], selectedMetric)}</strong> ${esc(metricLabels[selectedMetric])}.</p>` : '<p class="small">Für diese Auswahl sind noch keine auswertbaren Einträge erfasst.</p>';
     mount.innerHTML = `<h2>Ranglisten für Punkte & Rollen</h2><div class="announcementLeaderControls"><div class="field announcementLeaderSelect"><label class="label" for="announcementLeaderType">Spielart</label><select id="announcementLeaderType"><option value="__all__" ${selectedType === '__all__' ? 'selected' : ''}>Alle Spielarten</option>${stats.rankings.map(entry => `<option value="${esc(entry.type)}" ${entry.type === selectedType ? 'selected' : ''}>${esc(entry.type)}</option>`).join('')}</select></div><div class="field announcementLeaderSelect"><label class="label" for="announcementLeaderMetric">Rangliste nach</label><select id="announcementLeaderMetric">${Object.entries(metricLabels).map(([key, label]) => `<option value="${key}" ${selectedMetric === key ? 'selected' : ''}>${label}</option>`).join('')}</select></div></div>
       <div class="announcementRanking" data-leader-type="${esc(selectedType)}" data-leader-metric="${selectedMetric}">${leading}
-      <p class="small">${roleMetric ? 'Siegquote und Punkte gelten für die jeweils ausgewählte Rolle.' : 'Persönliche Punkte aus erfassten eigenen Rollen; jede Person zählt pro Runde einmal. Bilanz = Pluspunkte minus Minuspunkte.'} Gleichstände teilen sich denselben Rang.</p>
+      <p class="small">${roleMetric ? (selectedMetric === 'halves' ? 'Halbierer-Siegquote und Punkte werden gegen den Ansager gewertet, unabhängig vom Team.' : 'Siegquote und Punkte gelten für die jeweils ausgewählte Rolle.') : 'Persönliche Punkte aus erfassten eigenen Rollen; jede Person zählt pro Runde einmal. Bei mehreren Rollen hat die Ansage Vorrang. Bilanz = Pluspunkte minus Minuspunkte.'} Gleichstände teilen sich denselben Rang.</p>
       ${result.players.map(person => `<div class="announcementRankRow${person.leader ? ' isLeader' : ''}" data-declarer-id="${esc(person.id)}" data-count="${person.count}" data-share="${person.share === null ? '' : person.share}" data-rank="${person.rank}" data-leader="${person.leader}" data-value="${person.value}" data-points-won="${person.pointsWon}" data-points-lost="${person.pointsLost}" data-net="${person.net}"><span class="announcementRank" aria-label="Platz ${person.rank}">${person.rank}.</span><div class="announcementRankMain">${nameButton(person)}${person.leader ? `<span class="announcementLeaderBadge">${result.leaders.length > 1 ? 'Geteilter Rang 1' : 'Rang 1'}</span>` : ''}<span class="small announcementRankMeta"><strong>${metricValue(person, selectedMetric)} ${esc(metricLabels[selectedMetric])}</strong>${person.share === null ? '' : ` · ${pct(person.share)} der passenden Runden`}<br>${outcomeText(person)}<br>${pointLine(person)}</span></div></div>`).join('')}</div>`;
     ['announcementLeaderType', 'announcementLeaderMetric'].forEach(id => {
       const select = document.getElementById(id);
@@ -359,7 +379,7 @@
   function roleCards(entry) {
     return `<div class="playerStatsRoleGrid">${roleKeys.map(role => {
       const outcome = entry.roles[role];
-      return `<div class="playerStatsRole" data-role-key="${role}" data-count="${outcome.count}" data-wins="${outcome.wins}" data-outcomes="${outcome.outcomes}" data-points-won="${outcome.pointsWon}" data-points-lost="${outcome.pointsLost}" data-net="${outcome.net}"><strong>${esc(roleLabels[role])}: ${outcome.count}×</strong><span class="small">${outcomeText(outcome)}<br>${pointLine(outcome)}</span></div>`;
+      return `<div class="playerStatsRole" data-role-key="${role}" data-count="${outcome.count}" data-wins="${outcome.wins}" data-outcomes="${outcome.outcomes}" data-points-won="${outcome.pointsWon}" data-points-lost="${outcome.pointsLost}" data-net="${outcome.net}"><strong>${esc(roleLabels[role])}: ${outcome.count}×</strong><span class="small">${outcomeText(outcome)}<br>${pointLine(outcome)}${role === 'halves' ? '<br>Gegen den Ansager gewertet.' : ''}</span></div>`;
     }).join('')}</div>`;
   }
   function fillPlayerDialog(dialog, person) {
@@ -371,7 +391,7 @@
     dialog.innerHTML = `<div class="playerStatsDialogHead"><div><span class="small">Spielerprofil</span><h2 id="playerStatsDialogTitle">${esc(person.name)}</h2></div><button type="button" class="iconBtn playerStatsDialogClose" data-close-player-stats aria-label="Spielerprofil schließen">×</button></div>
       <div class="playerStatsDialogBody"><p class="small">Alle Angaben folgen den aktuellen Statistikfiltern. Plus und Minus nutzen tatsächlich verbuchte Punkte bis zum Ziel, einschließlich Fleck, Doppelfleck und Halbierung.</p>
       <h3>Persönliche Bilanz · alle Spielarten</h3><div class="playerStatsTotals"><div class="playerStatsMetric"><span>Runden teilgenommen</span><strong>${person.participations}</strong></div><div class="playerStatsMetric"><span>Gewonnen / verloren</span><strong>${person.roundWins} / ${person.roundLosses}</strong></div><div class="playerStatsMetric"><span>Pluspunkte</span><strong>+${num(person.pointsWon)}</strong></div><div class="playerStatsMetric"><span>Minuspunkte</span><strong>−${num(person.pointsLost)}</strong></div><div class="playerStatsMetric"><span>Bilanz: Plus minus Minus</span><strong>${signed(person.net)}</strong></div><div class="playerStatsMetric"><span>Rundensiegquote</span><strong>${person.teamWinRate === null ? '—' : pct(person.teamWinRate)}</strong></div></div>
-      <p class="small">Punkte gibt es nur für ausdrücklich erfasste eigene Rollen. Reines Normal und bloßes Mitspielen geben keine persönlichen Punkte. Mehrere Rollen derselben Person zählen in der Bilanz pro Runde einmal; die Rollenansichten zeigen überlappende Teilmengen.</p><h3>Ergebnisse je eigener Rolle</h3>${roleCards(person)}
+      <p class="small">Punkte gibt es nur für ausdrücklich erfasste eigene Rollen. Reines Normal und bloßes Mitspielen geben keine persönlichen Punkte. Gewinnt der Ansager, verliert der Halbierer; verliert der Ansager, gewinnt der Halbierer, auch im selben Team. Rundensiege oben zählen das Team-Ergebnis; Rollen-Siegquoten unten folgen der jeweiligen Rolle. Bei eigener Ansage und Halbierung zählt in der Gesamtbilanz nur die Ansage; die Halbiererrolle bleibt separat gegensätzlich und wird nicht addiert.</p><h3>Ergebnisse je eigener Rolle</h3>${roleCards(person)}
       <h3>Alle Spielarten einzeln</h3>${person.types.map(type => `<details class="playerStatsType" data-player-type="${esc(type.type)}" ${personalAttributes(type)}><summary><strong>${esc(type.type)}</strong><span>${type.participations} Runden · Bilanz ${signed(type.net)}</span></summary><div class="playerStatsTypeBody"><p class="small">Runden: ${type.roundWins} gewonnen / ${type.roundLosses} verloren · ${type.teamWinRate === null ? 'Siegquote —' : pct(type.teamWinRate) + ' Siegquote'}<br>Persönliche Rollenpunkte: ${pointLine(type)}</p>${roleCards(type)}</div></details>`).join('') || '<p class="small">Noch keine Runden oder zugeordneten Rollen für diesen Spieler.</p>'}</div>`;
   }
   function restoreDialogFocus(document) {
@@ -427,5 +447,5 @@
     }
     return cachedStats;
   }
-  global.AnnouncementStats = { compute, render, openPlayer, roundPoints, playerPoints };
+  global.AnnouncementStats = { compute, render, openPlayer, roundPoints, playerPoints, roleOutcome };
 })(window);
