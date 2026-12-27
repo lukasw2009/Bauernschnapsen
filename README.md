@@ -72,6 +72,14 @@ Zu dritt bestimmt der tatsächliche Abzug des eigenen Gewinnkontos die Werthöhe
 
 Bei älteren Runden ohne zuverlässig gespeicherte Punktestände lässt sich der tatsächliche Abzug nicht immer rekonstruieren. Dann verwendet die App den vorhandenen Rundenwert; eine nachträgliche Begrenzung auf unbekannte Restpunkte wird nicht erfunden. Fehlende persönliche Rollen werden weiterhin nicht ergänzt.
 
+## Spielerbilanz bearbeiten
+
+Unter **Statistik → Spieler** öffnet der Stift die Bilanz einer Person. Mit **Spielerbilanz bearbeiten** lassen sich auch Spieler ohne bisherige Runden auswählen. Du kannst Siege und Niederlagen für Partien und Runden, verteilte und erhaltene Bommerl sowie Plus- und Minuspunkte korrigieren. Die Vorschau berechnet die Partie-Siegquote und die Punktebilanz sofort.
+
+Die kleinen Zahlen unter den Feldern zeigen die erfassten Werte. Gespeichert wird die Differenz dazu. Neue Ergebnisse zählen weiter. **Zurücksetzen** entfernt nur die persönliche Korrektur des ausgewählten Spielers. Die Korrekturen sind im JSON-Backup enthalten.
+
+Gesamtkorrekturen gelten für alle Profile und die gesamte Zeit zusammen. Bei aktiven Zeit-, Profil- oder Partiefiltern zählen die einzelnen Einträge. Die Teamstatistik, die Rollen je Spielart, die Runden im CSV-Export, das Replay und der Spielstand bleiben unverändert.
+
 ## Einzelne Statistikauswertungen bearbeiten
 
 In der Statistikverwaltung lassen sich Einträge suchen, ergänzen und bearbeiten: Spielart, Regelprofil, beteiligte Spieler und Seiten, Rollen, Rundenergebnis sowie Regelwert und tatsächlich verbuchte Punkte. Zu dritt können die tatsächlichen Abzüge der einzelnen Gewinner unterschiedlich sein; der höchste einzelne Wert entspricht den tatsächlichen Rundenpunkten.

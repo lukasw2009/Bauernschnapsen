@@ -63,7 +63,18 @@ function buildReplay({rows, result, pname, roundPoints, isCorrection, fmt}) {
     profile:first.profileName, playerCount:three?3:first.team1.length+first.team2.length, date:last.at, fmt};
 }
 
-if (typeof module !== 'undefined') module.exports = buildReplay;
+// Die Regel wird nur beim Ziehen und beim Fortsetzen aufgerufen.
+function dealerIndex(names, mode, candidate, draw = false) {
+  const robin = names.findIndex(name => name.trim().toLowerCase() === 'robin');
+  if (robin < 0 || names.length < 2) return candidate;
+  if (mode === 'always') return robin;
+  if (mode !== 'never' || candidate !== robin) return candidate;
+  if (!draw) return (robin + 1) % names.length;
+  const other = Math.floor(Math.random() * (names.length - 1));
+  return other < robin ? other : other + 1;
+}
+
+if (typeof module !== 'undefined') { module.exports = buildReplay; module.exports.dealerIndex = dealerIndex; }
 if (typeof window !== 'undefined') window.Highlights = (() => {
   const $ = id => document.getElementById(id);
   const colors = ['#ffcf24','#b4d2ff','#ff9687'];
@@ -75,7 +86,33 @@ if (typeof window !== 'undefined') window.Highlights = (() => {
     button.onclick = () => button.closest('dialog').close();
   });
 
-  function draw(names, apply) {
+  function bindRule(read, save) {
+    let taps=0, lastTap=0, mode;
+    const modal=$('dealerRule');
+    const choices=[...$('dealerModes').children];
+    function select(value) {
+      mode=value;
+      choices.forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.mode===mode)));
+      $('ruleHint').textContent=mode==='never' ? 'Wäre Robin nach der Pause dran, übernimmt der nächste Sitzplatz.' :
+        mode==='always' ? 'Robin übernimmt bei jeder Ziehung und nach jeder Pause.' :
+        'Freie Ziehung und gespeicherter Geber nach der Pause.';
+    }
+    $('brandMark').onclick=()=>{
+      const now=performance.now();
+      taps=now-lastTap<750 ? taps+1 : 1;
+      lastTap=now;
+      if(taps!==5)return;
+      taps=0;
+      select(read());
+      modal.showModal();
+    };
+    choices.forEach(button=>button.onclick=()=>select(button.dataset.mode));
+    $('saveDealerRule').onclick=()=>{
+      if(save(mode))modal.close();
+      else $('ruleHint').textContent='Speichern fehlgeschlagen. Die vorige Einstellung bleibt aktiv.';
+    };
+  }
+  function draw(names, apply, mode='off') {
     const drawDialog = $('drawDialog'), cards = $('drawCards');
     let pick = null;
     const deck = names.map((_,i) => i);
@@ -91,14 +128,16 @@ if (typeof window !== 'undefined') window.Highlights = (() => {
       button.setAttribute('aria-label','Karte ' + (i+1));
       button.onclick=()=>{
         if (pick !== null) return;
-        pick = id;
+        pick = dealerIndex(names,mode,id,true);
+        const other = deck.indexOf(pick);
+        [deck[i],deck[other]]=[deck[other],deck[i]];
         [...cards.children].forEach((card,j)=>{
           card.disabled=true;
           card.textContent=names[deck[j]];
           card.removeAttribute('aria-label');
           card.classList.toggle('picked',i===j);
         });
-        $('drawStatus').textContent = names[id] + ' gibt zuerst!';
+        $('drawStatus').textContent = names[pick] + ' gibt zuerst!';
         $('useDealer').classList.remove('hidden');
         $('useDealer').focus({preventScroll:true});
       };
@@ -371,5 +410,5 @@ if (typeof window !== 'undefined') window.Highlights = (() => {
     link.href=posterUrl;link.download='Bauernschnapsen.png';
     document.body.append(link);link.click();link.remove();
   };
-  return {draw,open,celebrate};
+  return {draw,open,celebrate,bindRule,dealerIndex};
 })();
