@@ -1,8 +1,8 @@
 /* Keep the entire app shell together until the user chooses to update. */
 const CACHE_PREFIX = 'bauernschnapsen-app-';
-const CACHE = `${CACHE_PREFIX}v28-alpen`;
+const CACHE = `${CACHE_PREFIX}v29-royal`;
 const ASSETS = [
-  './', './index.html', './style.css', './alpen.svg', './scoring.js', './announcement-stats.js', './app.js', './pwa.js',
+  './', './index.html', './style.css', './koenig.webp', './royal.css', './fonts/anton.woff2', './fonts/dm-sans.woff2', './scoring.js', './announcement-stats.js', './app.js', './pwa.js',
   './redesign.css', './redesign.js', './accessibility.js', './manifest.webmanifest', './icon.svg',
   './icons/icon-192.png', './icons/icon-512.png',
   './icons/maskable-512.png', './icons/apple-touch-icon.png',
