@@ -347,7 +347,9 @@ function finishRoundSave(rec,previousData,nextDeclarer){
  if(!data.started)$('historySearch').value='';
  roundSaveFailed=false;lastSubmitRevision=roundInputRevision;submitLockedUntil=Date.now()+420;
  selectedGame='__normal';selectedNormal=profile().normalPoints[0];selectedDeclarer=nextDeclarer;selectedModifier='base';selectedFlecker=null;selectedDoubleFlecker=null;selectedHalver=null;
- renderAll();window.scrollTo(0,0);return true;
+ renderAll();window.scrollTo(0,0);
+ if(!data.started)Highlights.celebrate();
+ return true;
 }
 function renderRoundReceipt(){
  $('roundSaveError').classList.toggle('hidden',!roundSaveFailed);
@@ -489,6 +491,7 @@ function renderSetup(){
  const picker=$('teamPicker'),pickField=$('teamPickField'),teamsSummary=$('teamsSummary');picker.innerHTML='';pickField.classList.toggle('hidden',three||!!missingPlayers||p.players===2);teamsSummary.classList.toggle('hidden',three||!ready());$('teamPickLabel').textContent=`${p.teamSize} Spieler für Seite 1 auswählen`;
  if(!three&&!missingPlayers&&p.players!==2){data.active.forEach(id=>{const inTeam=data.team1.includes(id),name=pname(id),b=document.createElement('button');b.type='button';b.className='playerBtn'+(inTeam?' team1':'');b.textContent=name;b.disabled=!inTeam&&data.team1.length>=p.teamSize;b.setAttribute('aria-pressed',inTeam?'true':'false');b.setAttribute('aria-label',`${name} ${inTeam?'von Seite 1 entfernen':'zu Seite 1 hinzufügen'}`);b.onclick=()=>{if(data.team1.includes(id))data.team1=data.team1.filter(x=>x!==id);else if(data.team1.length<p.teamSize)data.team1.push(id);data.board=blankBoard(data.startDealerId);save();renderAll()};picker.appendChild(b)})}
  $('team1Names').textContent=data.team1.map(pname).join(' + ')||'—';$('team2Names').textContent=ready()?side2().map(pname).join(' + '):'—';
+ $('drawDealer').classList.toggle('hidden',!!missingPlayers);
  $('dealerSetup').classList.toggle('hidden',!!missingPlayers);renderDealerSetup();$('startGame').disabled=!ready();$('startGame').textContent=ready()?'Spiel starten':missingPlayers?'Spieler auswählen':missingTeam?'Seite 1 festlegen':'Spiel vorbereiten';
 }
 
@@ -615,6 +618,7 @@ function renderActiveHistory(){
  const rows=data.rounds.filter(r=>r.sessionId===data.sessionId);
  const count=rows.filter(r=>!isCorrection(r)).length;
  $('activeRoundCount').textContent=count+(count===1?' Runde':' Runden');
+ $('liveReplay').classList.toggle('hidden',!rows.length);
  const box=$('activePointHistory');
  if(!rows.length){
   box.innerHTML='<div class="pointStep"><span class="pointScore">'+scorePair(data.board)+'</span><span class="pointDesc">Start</span></div>';
@@ -674,7 +678,7 @@ function renderHistory(){
  const rows=filteredHistory(),box=$('history');if(!rows.length){box.innerHTML='<div class="card emptyState"><div class="small">'+(data.rounds.length?'Keine passenden Einträge.':'Deine erste Runde erscheint hier, sobald du sie einträgst.')+'</div></div>';return}if(data.ui.historyView==='rounds'){box.innerHTML=rows.map(r=>roundCard(r,false,true)).join('');bindHistoryActions(box);return}
  const groups=new Map();rows.forEach(r=>{const k=r.sessionId||r.id;if(!groups.has(k))groups.set(k,[]);groups.get(k).push(r)});
  let entries=[...groups.entries()].map(([id,rs])=>({id,rs,stamp:Math.max(...rs.map(r=>+new Date(r.at)||0))}));entries.sort((a,b)=>(data.ui.historySort==='old'?1:-1)*(a.stamp-b.stamp));
- box.innerHTML=entries.map(({id,rs})=>{const sorted=rs.slice().sort((a,b)=>new Date(a.at)-new Date(b.at)),first=sorted[0],last=sorted.at(-1),three=!!first.threePlayer,n1=first.team1.map(pname).join(' + '),n2=first.team2.map(pname).join(' + '),when=new Date(first.at).toLocaleString('de-AT',{day:'2-digit',month:'2-digit',year:'2-digit',hour:'2-digit',minute:'2-digit'}),status=roundStatusForSession(id),played=sorted.filter(r=>!isCorrection(r)).length,corrections=sorted.length-played,counts=`${played} ${played===1?'Runde':'Runden'}${corrections?` · ${corrections} Korrektur${corrections===1?'':'en'}`:''}`;let result=status.label;if(status.type==='win')result=`Gewonnen: ${status.winner===1?n1:n2}`;if(status.type==='win3')result=`Gewonnen: ${(status.winnerPlayerIds||[]).map(pname).join(' + ')||'—'}`;const board=(data.pausedGames||[]).find(x=>String(x.sessionId)===String(id))?.board||data.endedSessions.find(x=>x.sessionId===id)?.board||last.afterBoard,bombs=!three&&board?.bommerl?.length===2?`${board.bommerl[0]} : ${board.bommerl[1]} Bommerl`:'',paused=(data.pausedGames||[]).find(x=>String(x.sessionId)===String(id)),resume=paused?`<button class="btn good" data-resume-game="${esc(paused.id)}" type="button">Fortsetzen</button>`:'',undo=latestRoundCanResume(id)?`<button class="btn secondary" data-session-undo="${esc(id)}" type="button">Letzte Runde zurück</button>`:'',title=three?(first.players||[...new Set([...first.team1,...first.team2])]).map(pname).join(' · '):`${n1} vs. ${n2}`;return`<details class="seriesGroup" ${id===data.sessionId&&data.started?'open':''}><summary><div><strong>${esc(title)}</strong><span>${esc(first.profileName||'Regelprofil')} · ${when} · ${counts}</span></div><div class="seriesResult ${status.type==='manual'?'manual':''}">${esc(result)}${bombs?`<small>${esc(bombs)}</small>`:''}</div></summary><div class="seriesRounds"><div class="historyToolRow">${resume}${undo}<button class="btn danger" data-session-delete="${esc(id)}" type="button">Partie löschen</button></div>${sorted.map(r=>roundCard(r,true)).join('')}</div></details>`}).join('');bindHistoryActions(box);
+ box.innerHTML=entries.map(({id,rs})=>{const sorted=rs.slice().sort((a,b)=>new Date(a.at)-new Date(b.at)),first=sorted[0],last=sorted.at(-1),three=!!first.threePlayer,n1=first.team1.map(pname).join(' + '),n2=first.team2.map(pname).join(' + '),when=new Date(first.at).toLocaleString('de-AT',{day:'2-digit',month:'2-digit',year:'2-digit',hour:'2-digit',minute:'2-digit'}),status=roundStatusForSession(id),played=sorted.filter(r=>!isCorrection(r)).length,corrections=sorted.length-played,counts=`${played} ${played===1?'Runde':'Runden'}${corrections?` · ${corrections} Korrektur${corrections===1?'':'en'}`:''}`;let result=status.label;if(status.type==='win')result=`Gewonnen: ${status.winner===1?n1:n2}`;if(status.type==='win3')result=`Gewonnen: ${(status.winnerPlayerIds||[]).map(pname).join(' + ')||'—'}`;const board=(data.pausedGames||[]).find(x=>String(x.sessionId)===String(id))?.board||data.endedSessions.find(x=>x.sessionId===id)?.board||last.afterBoard,bombs=!three&&board?.bommerl?.length===2?`${board.bommerl[0]} : ${board.bommerl[1]} Bommerl`:'',paused=(data.pausedGames||[]).find(x=>String(x.sessionId)===String(id)),resume=paused?`<button class="btn good" data-resume-game="${esc(paused.id)}" type="button">Fortsetzen</button>`:'',undo=latestRoundCanResume(id)?`<button class="btn secondary" data-session-undo="${esc(id)}" type="button">Letzte Runde zurück</button>`:'',title=three?(first.players||[...new Set([...first.team1,...first.team2])]).map(pname).join(' · '):`${n1} vs. ${n2}`;return`<details class="seriesGroup" ${id===data.sessionId&&data.started?'open':''}><summary><div><strong>${esc(title)}</strong><span>${esc(first.profileName||'Regelprofil')} · ${when} · ${counts}</span></div><div class="seriesResult ${status.type==='manual'?'manual':''}">${esc(result)}${bombs?`<small>${esc(bombs)}</small>`:''}</div></summary><div class="seriesRounds"><div class="historyToolRow">${resume}${undo}<button class="btn secondary replayBtn" type="button" data-replay="${esc(id)}">Replay</button><button class="btn danger" data-session-delete="${esc(id)}" type="button">Partie löschen</button></div>${sorted.map(r=>roundCard(r,true)).join('')}</div></details>`}).join('');bindHistoryActions(box);
 }
 
 function periodMatch(x,period){if(!period||period==='all')return true;const t=new Date(x.at),now=new Date();if(period==='today')return t.toDateString()===now.toDateString();return now-t<=Number(period)*86400000}
@@ -760,7 +764,24 @@ function renderGameMenu(){$('editGameSetup').disabled=!data.started;$('undoRound
 
 function renderAll(){normalizeData(data);renderProfiles();renderSetup();renderPausedGames();renderRoundPage();renderScore();renderHistory();renderStats();renderPlayers();if(!ruleDraft)loadRuleDraft(data.ui.ruleProfileId||data.activeProfileId);else renderRuleEditor();renderNavigation();renderGameMenu();renderRoundReceipt()}
 
+function openHighlights(id,poster=false){
+ // Immer die gesamte Partie auswerten, auch wenn im Verlauf ein Filter aktiv ist.
+ const rows=data.rounds.filter(r=>String(r.sessionId||r.id)===String(id)).reverse();
+ const result=data.series.find(s=>String(s.sessionId)===String(id));
+ Highlights.open({rows,result,pname,roundPoints,isCorrection,fmt,poster});
+}
 function bind(){
+ $('drawDealer').onclick=()=>Highlights.draw(data.active.map(pname),index=>{
+  const selector=$('startDealer');
+  selector.value=data.active[index];
+  selector.dispatchEvent(new Event('change'));
+ });
+ $('liveReplay').onclick=$('finalReplay').onclick=()=>openHighlights(data.sessionId);
+ $('finalPoster').onclick=()=>openHighlights(data.sessionId,true);
+ $('history').addEventListener('click',e=>{
+  const button=e.target.closest('[data-replay]');
+  if(button)openHighlights(button.dataset.replay);
+ });
  $('fillGuests').onclick=fillGuests;
  $('shuffleTeams').onclick=shuffleTeams;
  $('clearSelection').onclick=()=>{data.active=[];data.team1=[];refreshLineup()};
