@@ -17,11 +17,20 @@ Zum Testen am Handy können Computer und Handy dasselbe WLAN verwenden. Im Handy
 
 Für den regulären Einsatz am Handy den gesamten App-Ordner auf einem Webserver mit HTTPS bereitstellen. Dann über die Installationsfunktion des Browsers zum Startbildschirm hinzufügen. Nach einem vollständigen ersten Laden über HTTPS steht die App auch offline zur Verfügung. Die Ausnahme `localhost` gilt jeweils auf dem Gerät selbst. [PWA-Voraussetzungen](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable)
 
+## Neuer Spielzettel
+
+- **2, 3 oder 4 Spieler** wählt das erste passende Profil. Eigene Varianten stehen im Menü „Regelprofil“. Beim Verkleinern der Runde bleiben die ersten Spieler in Sitzreihenfolge ausgewählt.
+- **Mit Gästen auffüllen** ergänzt freie Plätze. Gastnamen bleiben in der Spielerliste und werden wiederverwendet. Für getrennte Statistiken am besten eigene Namen eingeben.
+- **Auslosen** verteilt die Spieler auf die Teams. Die Sitzreihenfolge bleibt erhalten. Zu zweit werden die Seiten automatisch zugeteilt.
+- **Vor dem Eintragen nachfragen** schaltet eine zusätzliche Bestätigung ein. Die beiden Gewinnertasten zeigen den möglichen Spielstand in derselben Reihenfolge wie die Anzeige oben. Beim Erreichen des Ziels siehst du den erreichten Stand und die neuen Bommerl oder den Hinweis auf das Partieende.
+- **Rückgängig** stellt den Stand und den Geber vor dem letzten Eintrag der aktiven Partie wieder her. Das funktioniert auch nach dem Wechsel zwischen pausierten Partien. Nach einer abgeschlossenen Partie kannst du direkt eine **Revanche** mit dem nächsten Geber starten.
+- Im **Verlauf** lassen sich Suchbegriffe kombinieren. „Anna Land“ findet Land-Runden mit Anna. Unter **Stand → Alle Einträge** siehst du nur die aktuelle Partie.
+
 ## Eine Partie führen
 
-- Unter **Runde** Regelprofil wählen, Namen hinzufügen, Spieler und Seite 1 auswählen. Geber und Sitzreihenfolge lassen sich aufklappen. Danach **Spiel starten**.
+- Unter **Runde** Regelprofil wählen, Namen hinzufügen, Spieler auswählen und bei Bedarf Seite 1 festlegen. Geber und Sitzreihenfolge lassen sich aufklappen. Danach **Spiel starten**.
 - Spielart, Punkte und Wertung auswählen und den Rundensieger antippen. **Normal** ohne zusätzliche Wertung benötigt keinen Ansager. Zu dritt wird dafür ein **Ergebnis-Spieler** für die Punkteverteilung ausgewählt; dadurch wird ihm keine Ansage zugeschrieben. Für eine Ansage und für eine mit **Halbiert**, **Gefleckt** oder **Doppelfleck** veränderte Normalrunde wird der zugehörige Spieler gewählt.
-- Jede neue Runde beginnt mit der Wertung **Normal**. **Halbiert**, **Gefleckt** und **Doppelfleck** werden nur bei Bedarf ausgewählt. Nach dem Eintragen einer Runde springt die Wertung automatisch auf **Normal** zurück; beim Zurücknehmen wird die vorherige Auswahl wiederhergestellt.
+- Nach dem Speichern ist **Normal** mit dem ersten Punktwert des Profils vorausgewählt. **Halbiert**, **Gefleckt** und **Doppelfleck** werden nur bei Bedarf ausgewählt. Nach dem Eintragen einer Runde springt die Wertung automatisch auf **Normal** zurück; beim Zurücknehmen wird die vorherige Auswahl wiederhergestellt.
 - Bei **Gefleckt** Ansager und ersten Flecker als zwei verschiedene Spieler auswählen. Bei **Doppelfleck** werden Ansager, erster Flecker und zweiter Flecker getrennt gewählt: alle drei müssen verschiedene Spieler sein. Bei **Halbiert** sind Ansager und Halbierer erforderlich; hier darf dieselbe Person beide Rollen übernehmen. Reines **Normal** benötigt keine dieser Rollen. Die Auswahl der beteiligten Personen ersetzt nicht die Auswahl des Rundensiegers.
 - **Stand** zeigt Punkte, Bommerl, Geber und Punkteverlauf. Über **•••** lassen sich Runden zurücknehmen, Punkte korrigieren und Partien pausieren oder beenden.
 - **Verlauf** und **Statistik** bieten Filter. Unter **Mehr** liegen Spieler, Regeln sowie **Daten** mit JSON-Backup, Import und CSV-Export.
@@ -71,3 +80,8 @@ Vor dem Ersetzen der bisherigen App unter **Mehr → Daten → Backup** eine JSO
 Ein Import wird erst nach bestätigtem Speichern übernommen. Schlägt das Speichern fehl, bleiben die bisherigen Daten aktiv.
 
 Die App speichert lokal im Browser und synchronisiert nicht zwischen Geräten. Browserdaten nicht löschen, wenn keine Sicherung vorhanden ist. Bestehende Speicherkennungen und die bisherigen Spielregeln bleiben erhalten. Änderungen dieser Fassung stehen in [UEBERARBEITUNG.md](UEBERARBEITUNG.md).
+
+
+## Tests
+
+Mit `node --test tests/scoring.test.js` lässt sich die Punkteberechnung unabhängig vom Browser prüfen. Die Tests verwenden ausschließlich die in Node.js enthaltenen Module.
