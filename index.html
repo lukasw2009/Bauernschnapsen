@@ -26,7 +26,7 @@
 <body>
 <div class="app">
   <header class="appHeader">
-    <div class="brand"><img src="icon.svg" width="42" height="42" alt=""><h1>Bauernschnapsen</h1></div>
+    <div class="brand"><button type="button" id="brandMark" aria-label="Pik-Logo"><img src="icon.svg" width="42" height="42" alt="" draggable="false"></button><h1>Bauernschnapsen</h1></div>
     <span id="offlineBadge" class="offlineBadge hidden">Offline</span>
     <button id="theme" type="button" aria-label="Nachtmodus" aria-pressed="false">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.9 14.5A9.2 9.2 0 0 1 9.6 3.1a9.2 9.2 0 1 0 11.3 11.4Z"/><path d="M17 3v6m-3-3h6"/></svg>
@@ -269,7 +269,10 @@
         <div class="card"><h2>Regelprofile</h2><div id="profileStats"></div></div>
         <div class="card"><div id="announcementOverview"></div></div>
       </div>
-      <div data-stats-pane="players" class="hidden"><div class="card"><h2>Spieler</h2><div id="playerStats"></div></div><div class="card"><div id="personalAnnouncementStats"></div></div></div>
+      <div data-stats-pane="players" class="hidden"><div class="card"><h2>Spieler</h2>
+        <button class="btn secondary" id="editBalances" type="button" data-edit-balance>Spielerbilanz bearbeiten</button>
+        <p id="balanceNote" class="small"></p>
+        <div id="playerStats"></div></div><div class="card"><div id="personalAnnouncementStats"></div></div></div>
       <div data-stats-pane="teams" class="hidden"><div class="card"><h2>Teams / Seiten</h2><div id="teamStats"></div></div></div>
       <div data-stats-pane="types" class="hidden"><div class="card"><h2>Ansagen & Spielanteile</h2><div id="typeStats"></div></div><div class="card"><div id="announcementLeaders"></div></div></div>
     </section>
@@ -387,6 +390,35 @@
 
 <div id="updateToast" class="updateToast hidden"><div><strong>Neue Version verfügbar</strong><span>App aktualisieren?</span></div><button id="applyUpdate" class="btn good" type="button">Aktualisieren</button></div>
 
+<dialog id="balanceDialog" class="featureDialog" aria-labelledby="balanceTitle">
+  <div class="featureHeading"><h2 id="balanceTitle">Spielerbilanz</h2><button id="balanceCancel" class="iconBtn" type="button" aria-label="Schließen">×</button></div>
+  <form id="balanceForm" novalidate>
+    <select id="balancePlayer" aria-label="Spieler"></select>
+    <div class="balancePreview">
+      <span>Partie-Siegquote<strong id="balanceRate"></strong></span>
+      <span>Punktebilanz<strong id="balanceNet"></strong></span>
+    </div>
+    <div id="balanceFields"></div>
+    <p class="small">Gesamte Zeit · alle Profile. Neue Ergebnisse zählen weiter. Spielstände, Teams und einzelne Runden bleiben unverändert.</p>
+    <div id="balanceError" role="alert"></div>
+    <div class="balanceActions">
+      <button type="button" class="btn secondary" id="balanceReset">Zurücksetzen</button>
+      <button type="submit" class="btn good" id="balanceSave">Speichern</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="dealerRule" class="featureDialog" aria-labelledby="dealerRuleTitle">
+  <div class="featureHeading"><h2 id="dealerRuleTitle">Wer mischt?</h2><button class="iconBtn" type="button" aria-label="Schließen" data-dismiss>×</button></div>
+  <div class="houseRuleArt"><strong>Robin</strong><img src="koenig.webp" alt=""></div>
+  <p>Gilt beim Fortsetzen und bei „Geber ziehen“, wenn Robin mitspielt. Danach geht es in der normalen Reihenfolge weiter.</p>
+  <div id="dealerModes">
+    <button type="button" class="btn secondary" data-mode="off">Normal</button>
+    <button type="button" class="btn secondary" data-mode="always">Immer Robin</button>
+    <button type="button" class="btn secondary" data-mode="never">Nie Robin</button>
+  </div>
+  <p id="ruleHint" class="small"></p>
+  <button type="button" class="btn good" id="saveDealerRule">Speichern</button>
+</dialog>
 <dialog id="drawDialog" class="featureDialog" aria-labelledby="drawTitle">
   <div class="featureHeading"><h2 id="drawTitle">Wer gibt?</h2><button class="iconBtn" type="button" aria-label="Schließen" data-dismiss>×</button></div>
   <div class="drawTable">
@@ -425,6 +457,7 @@
 </dialog>
 <script src="highlights.js"></script>
 <script src="stat-records.js"></script>
+<script src="player-totals.js"></script>
 <script src="announcement-stats.js"></script>
 <script src="stats-editor.js"></script>
 <script src="scoring.js"></script>

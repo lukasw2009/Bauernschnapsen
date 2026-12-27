@@ -49,7 +49,7 @@ function normalizeUi(ui){
  d.historyProfile=String(d.historyProfile||'all');d.historyPlayer=String(d.historyPlayer||'all');d.historyType=String(d.historyType||'all');d.statsProfile=String(d.statsProfile||'all');
  return d;
 }
-function fresh(){const profiles=[preset4(),preset2(),preset3()];return{schema:13,players:[],active:[],team1:[],rounds:[],statisticAdjustments:{added:[],overrides:[],excludedRoundIds:[]},series:[],endedSessions:[],pausedGames:[],profiles,activeProfileId:profiles[0].id,board:null,sessionId:uid(),started:false,startDealerId:null,ui:uiDefaults()}}
+function fresh(){const profiles=[preset4(),preset2(),preset3()];return{schema:13,players:[],active:[],team1:[],rounds:[],dealerRule:'off',playerOffsets:[],statisticAdjustments:{added:[],overrides:[],excludedRoundIds:[]},series:[],endedSessions:[],pausedGames:[],profiles,activeProfileId:profiles[0].id,board:null,sessionId:uid(),started:false,startDealerId:null,ui:uiDefaults()}}
 
 function migrateProfile(p){
  if(!p||typeof p!=='object')return preset4();
@@ -90,6 +90,8 @@ function normalizeData(d){
  d.active=Array.isArray(d.active)?[...new Set(d.active.map(String))].filter(id=>d.players.some(p=>p.id===id)):[];
  d.team1=Array.isArray(d.team1)?[...new Set(d.team1.map(String))].filter(id=>d.active.includes(id)):[];
  d.rounds=Array.isArray(d.rounds)?d.rounds:[];d.series=Array.isArray(d.series)?d.series:[];d.endedSessions=Array.isArray(d.endedSessions)?d.endedSessions:[];d.pausedGames=Array.isArray(d.pausedGames)?d.pausedGames:[];
+ d.dealerRule=['always','never'].includes(d.dealerRule)?d.dealerRule:'off';
+ d.playerOffsets=PlayerTotals.normalize(d.playerOffsets,d.players);
  d.statisticAdjustments=window.StatRecords.normalize(d.statisticAdjustments);
  d.sessionId=String(d.sessionId||uid());d.started=!!d.started;d.startDealerId=d.startDealerId?String(d.startDealerId):null;
  d.ui=normalizeUi(d.ui);d.schema=13;
@@ -208,6 +210,8 @@ function resumePausedGame(id){
  const previous=clone(data);
  if(data.started)savePausedCurrent();
  data.activeProfileId=game.activeProfileId;data.active=[...active];data.team1=[...team1];data.startDealerId=game.startDealerId&&active.includes(game.startDealerId)?game.startDealerId:active[0];data.sessionId=game.sessionId;data.board=clone(game.board);data.board.over=false;data.started=true;selectedGame=game.selectedGame||'__normal';selectedModifier=game.selectedModifier||'base';selectedNormal=Number.isFinite(Number(game.selectedNormal))?Number(game.selectedNormal):(p.normalPoints[0]||1);selectedDeclarer=active.includes(game.selectedDeclarer||game.selectedResultPlayer)?(game.selectedDeclarer||game.selectedResultPlayer):null;selectedFlecker=game.selectedFlecker&&active.includes(game.selectedFlecker)?game.selectedFlecker:null;selectedDoubleFlecker=game.selectedDoubleFlecker&&active.includes(game.selectedDoubleFlecker)&&game.selectedDoubleFlecker!==selectedFlecker?game.selectedDoubleFlecker:null;selectedHalver=active.includes(game.selectedHalver)?game.selectedHalver:null;data.pausedGames=data.pausedGames.filter(g=>String(g.id)!==String(game.id));
+ const seat=Highlights.dealerIndex(active.map(pname),data.dealerRule,active.indexOf(data.board.dealerId));
+ data.board.dealerId=active[seat];
  data.ui.page='game';
  if(!saveRoundDraft()){
   data=previous;
@@ -709,18 +713,54 @@ function statSeries(){return data.series.filter(s=>matchesProfile(s,data.ui.stat
 function statEnded(){return data.endedSessions.filter(s=>matchesProfile(s,data.ui.statsProfile)&&periodMatch(s,data.ui.statsPeriod)&&(data.ui.statsScope!=='current'||(data.started&&s.sessionId===data.sessionId)))}
 function sideOf(x,pid){if(x.team1?.includes(pid))return 1;if(x.team2?.includes(pid))return 2;return 0}
 function populateStatsFilters(){const sp=$('statsProfile');sp.innerHTML='<option value="all">Alle Regelprofile</option>'+profileChoices().map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');if(data.ui.statsProfile!=='all'&&!profileChoices().some(p=>p.id===data.ui.statsProfile))data.ui.statsProfile='all';sp.value=data.ui.statsProfile;$('statsPeriod').value=data.ui.statsPeriod;$('statsSort').value=data.ui.statsSort;$('statsScope').value=data.ui.statsScope}
+function allPlayerTotals(){
+ const rounds=window.StatRecords.rows(data.rounds,data.statisticAdjustments);
+ const applyTotals=PlayerTotals.summarize(data.series,data.rounds.filter(r=>!isCorrection(r)),data.playerOffsets);
+ return window.AnnouncementStats.compute({rounds,players:data.players,profiles:data.profiles,applyTotals}).players
+  .sort((a,b)=>a.archived-b.archived||a.name.localeCompare(b.name,'de-AT'));
+}
+function savePlayerTotals(id,delta){
+ if(!player(id))return false;
+ const previous=data.playerOffsets;
+ data.playerOffsets=previous.filter(row=>row.id!==id);
+ if(Object.keys(delta).length)data.playerOffsets.push({id,delta});
+ if(!save()){data.playerOffsets=previous;return false}
+ renderStats();renderPlayers();toast('Spielerbilanz gespeichert');return true;
+}
 function renderStats(){
  populateStatsFilters();$('statsFilterCard').classList.toggle('hidden',!data.ui.statsFilters);$('statsFilterToggle').textContent=data.ui.statsFilters?'Filter schließen':'Filter';$$('[data-stats]').forEach(b=>b.classList.toggle('active',b.dataset.stats===data.ui.statsTab));$$('[data-stats-pane]').forEach(p=>p.classList.toggle('hidden',p.dataset.statsPane!==data.ui.statsTab));
- const rounds=statRounds(),eventRounds=data.rounds.filter(r=>!isCorrection(r)&&matchesProfile(r,data.ui.statsProfile)&&periodMatch(r,data.ui.statsPeriod)&&(data.ui.statsScope!=='current'||(data.started&&r.sessionId===data.sessionId))),series=statSeries(),ended=statEnded(),personalStats=window.AnnouncementStats.compute({rounds,players:data.players,profiles:data.profiles,ui:data.ui}),personalById=new Map(personalStats.players.map(p=>[p.id,p])),total=rounds.reduce((s,r)=>s+roundPoints(r),0);$('totalRounds').textContent=rounds.length;$('totalSeries').textContent=series.length;$('totalEnded').textContent=ended.length;$('totalPoints').textContent=fmt(total);$('avgPoints').textContent=rounds.length?fmt(total/rounds.length):'0';
+ const rounds=statRounds(),eventRounds=data.rounds.filter(r=>!isCorrection(r)&&matchesProfile(r,data.ui.statsProfile)&&periodMatch(r,data.ui.statsPeriod)&&(data.ui.statsScope!=='current'||(data.started&&r.sessionId===data.sessionId))),series=statSeries(),ended=statEnded();
+ const overall=data.ui.statsScope==='all'&&data.ui.statsPeriod==='all'&&data.ui.statsProfile==='all';
+ const applyTotals=PlayerTotals.summarize(series,eventRounds,overall?data.playerOffsets:[]);
+ const personalStats=window.AnnouncementStats.render({rounds,players:data.players,profiles:data.profiles,ui:data.ui,applyTotals});
+ $('balanceNote').textContent=overall?(data.playerOffsets.length?'Korrigierte Gesamtwerte sind markiert.':''):'Bei aktiven Filtern siehst du die erfassten Werte ohne persönliche Gesamtkorrektur.';
+ const total=rounds.reduce((s,r)=>s+roundPoints(r),0);$('totalRounds').textContent=rounds.length;$('totalSeries').textContent=series.length;$('totalEnded').textContent=ended.length;$('totalPoints').textContent=fmt(total);$('avgPoints').textContent=rounds.length?fmt(total/rounds.length):'0';
  const types=Object.create(null);rounds.forEach(r=>{const k=r.type||'Unbekannt';types[k]??={count:0,points:0};types[k].count++;types[k].points+=roundPoints(r)});const typeEntries=Object.entries(types).sort((a,b)=>b[1].count-a[1].count);$('topGame').textContent=typeEntries[0]?.[0]||'—';$('typeStats').innerHTML=typeEntries.map(([k,v])=>`<div class="stat"><span>${esc(k)}<br><span class="small">${fmt(v.points)} Punkte gesamt</span></span><strong>${v.count}×</strong></div>`).join('')||'<div class="small">Noch keine Daten.</div>';
- const pdata=data.players.map(p=>{let rp=0,rw=0,pts=0,lost=0,bm=0,bg=0,sp=0,sw=0;rounds.forEach(r=>{const side=sideOf(r,p.id);if(!side)return;rp++;if(r.winner===side)rw++});eventRounds.forEach(r=>{const side=sideOf(r,p.id),bc=bommerlCount(r);if(side&&bc){if(r.bommerlTo===side)bg+=bc;else bm+=bc}});series.forEach(s=>{if(s.threePlayer){if(s.players?.includes(p.id)){sp++;if((s.winnerPlayerIds||[]).includes(p.id))sw++}}else{const side=sideOf(s,p.id);if(side){sp++;if(s.winner===side)sw++}}});pts=personalById.get(p.id)?.pointsWon||0;lost=personalById.get(p.id)?.pointsLost||0;return{p,rp,rw,pts,lost,bm,bg,sp,sw,rate:sp?sw/sp:0}}).filter(x=>x.rp||x.sp);
- const sort=data.ui.statsSort;pdata.sort((a,b)=>sort==='wins'?b.sw-a.sw||b.rw-a.rw:sort==='rate'?b.rate-a.rate:sort==='points'?b.pts-a.pts:b.rp-a.rp);$('playerStats').innerHTML=pdata.map(x=>`<div class="stat richStat"><span><button class="playerStatsName" data-open-player-stats="${esc(x.p.id)}" type="button">${esc(x.p.name)} ↗</button><br><span class="small">${x.rp} Runden · ${x.rw} Rundensiege<br>+${fmt(x.pts)} / −${fmt(x.lost)} Punkte · Bilanz ${fmt(x.pts-x.lost)}<br>${x.sp} Partien · ${x.sw} Partiesiege · Bommerl ${x.bm} verursacht / ${x.bg} bekommen</span></span><strong>${x.sp?Math.round(x.rate*100)+'%':'—'}</strong></div>`).join('')||'<div class="small">Noch keine Daten.</div>';
+ const numberLabel=new Intl.NumberFormat('de-AT',{maximumFractionDigits:3});
+ const count=(n,one,many)=>n+' '+(n===1?one:many);
+ const wins=(won,lost)=>count(won,'Sieg','Siege')+' · '+count(lost,'Niederlage','Niederlagen');
+ const pdata=personalStats.players.map(p=>{
+  const games=p.seriesWins+p.seriesLosses;
+  return {...p,games,rate:games?p.seriesWins/games:0};
+ }).filter(x=>x.participations||x.games||x.adjusted||x.given||x.taken);
+ const sort=data.ui.statsSort;
+ pdata.sort((a,b)=>sort==='wins'?b.seriesWins-a.seriesWins||b.roundWins-a.roundWins:sort==='rate'?b.rate-a.rate:sort==='points'?b.pointsWon-a.pointsWon:b.participations-a.participations);
+ $('playerStats').innerHTML=pdata.map(x=>`<div class="stat richStat balanceRow"><div>
+  <button class="playerStatsName" data-open-player-stats="${esc(x.id)}" type="button">${esc(x.name)} ↗</button>
+  ${x.adjusted?'<span class="balanceBadge">Korrigiert</span>':''}
+  <div class="small">${count(x.games,'Partie','Partien')} · ${wins(x.seriesWins,x.seriesLosses)}<br>
+  ${count(x.participations,'Runde','Runden')} · ${wins(x.roundWins,x.roundLosses)}<br>
+  +${numberLabel.format(x.pointsWon)} / −${numberLabel.format(x.pointsLost)} Punkte · Bilanz ${numberLabel.format(x.net)}<br>
+  Bommerl · ${x.given} verteilt / ${x.taken} erhalten</div></div>
+  <div class="balanceTools"><strong>${x.games?Math.round(x.rate*100)+'%':'—'}</strong>
+  <button type="button" aria-label="Bilanz von ${esc(x.name)} bearbeiten" data-edit-balance="${esc(x.id)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l5-1L21 7l-4-4L5 15Zm10-14 4 4"/></svg></button></div>
+  </div>`).join('')||'<div class="small">Noch keine Daten.</div>';
  const teams=Object.create(null);rounds.forEach(r=>[[r.team1,1],[r.team2,2]].forEach(([arr,side])=>{const k=[...arr].sort().join('|');teams[k]??={arr,rounds:0,wins:0,pts:0,series:0,seriesWins:0};teams[k].rounds++;if(r.winner===side){teams[k].wins++;teams[k].pts+=roundPoints(r)}}));series.forEach(s=>[[s.team1,1],[s.team2,2]].forEach(([arr,side])=>{const k=[...arr].sort().join('|');teams[k]??={arr,rounds:0,wins:0,pts:0,series:0,seriesWins:0};teams[k].series++;if(s.winner===side)teams[k].seriesWins++}));$('teamStats').innerHTML=Object.values(teams).sort((a,b)=>b.seriesWins-a.seriesWins||b.rounds-a.rounds).map(t=>`<div class="stat richStat"><span><strong>${t.arr.map(id=>esc(pname(id))).join(' + ')}</strong><br><span class="small">${t.rounds} Runden · ${t.wins} Rundensiege · ${fmt(t.pts)} Punkte<br>${t.series} Partien · ${t.seriesWins} Partiesiege</span></span><strong>${t.series?Math.round(t.seriesWins/t.series*100)+'%':'—'}</strong></div>`).join('')||'<div class="small">Noch keine Daten.</div>';
  const profs=Object.create(null);rounds.forEach(r=>{const key=r.profileId?`id:${r.profileId}`:`name:${r.profileName||'Unbekannt'}`;profs[key]??={id:r.profileId||null,name:r.profileName||'Unbekannt',rounds:0,points:0};profs[key].rounds++;profs[key].points+=roundPoints(r)});$('profileStats').innerHTML=Object.values(profs).sort((a,b)=>b.rounds-a.rounds).map(v=>{const current=v.id?data.profiles.find(p=>p.id===String(v.id)):null,name=current?.name||v.name;return`<div class="stat"><span>${esc(name)}<br><span class="small">${fmt(v.points)} Punkte</span></span><strong>${v.rounds} Runden</strong></div>`}).join('')||'<div class="small">Noch keine Daten.</div>';
- window.AnnouncementStats?.render({rounds,players:data.players,profiles:data.profiles,ui:data.ui});window.StatsEditor?.render();
+ window.StatsEditor?.render();
 }
 
-function statsPlayerUsed(id){return window.StatRecords.rows(data.rounds,data.statisticAdjustments,true).some(r=>r.team1.includes(id)||r.team2.includes(id))}
+function statsPlayerUsed(id){return data.playerOffsets.some(row=>row.id===id)||window.StatRecords.rows(data.rounds,data.statisticAdjustments,true).some(r=>r.team1.includes(id)||r.team2.includes(id))}
 function renderPlayers(){const list=$('playerList');if(!data.players.length){list.innerHTML='<div class="small">Noch keine Spieler.</div>';return}list.innerHTML=data.players.map(p=>{const used=statsPlayerUsed(p.id)||data.rounds.some(r=>r.team1.includes(p.id)||r.team2.includes(p.id))||data.series.some(r=>r.team1.includes(p.id)||r.team2.includes(p.id))||data.endedSessions.some(r=>r.team1.includes(p.id)||r.team2.includes(p.id));return`<div class="playerManage ${p.archived?'archived':''}" data-player="${esc(p.id)}"><div class="playerIdentity"><button class="playerStatsName" data-open-player-stats="${esc(p.id)}" type="button">${esc(p.name)} ↗</button>${p.archived?'<span class="pill">Archiviert</span>':''}</div><div class="playerActions"><button class="btn secondary renamePlayer" type="button">Umbenennen</button><button class="btn secondary archivePlayer" type="button">${p.archived?'Aktivieren':'Archivieren'}</button>${!used?'<button class="btn danger deletePlayer" type="button">Löschen</button>':''}</div></div>`}).join('');$$('[data-player]',list).forEach(row=>{const p=player(row.dataset.player),used=statsPlayerUsed(p.id)||data.rounds.some(r=>r.team1.includes(p.id)||r.team2.includes(p.id))||data.series.some(r=>r.team1.includes(p.id)||r.team2.includes(p.id))||data.endedSessions.some(r=>r.team1.includes(p.id)||r.team2.includes(p.id));row.querySelector('.renamePlayer').onclick=()=>{const n=prompt('Neuer Spielername:',p.name)?.trim();if(!n||n===p.name)return;if(data.players.some(x=>x.id!==p.id&&x.name.toLowerCase()===n.toLowerCase()))return alert('Name existiert bereits.');p.name=n;save();renderAll()};row.querySelector('.archivePlayer').onclick=()=>{if(!p.archived&&data.started&&data.active.includes(p.id))return alert('Dieser Spieler ist im aktiven Spiel. Beende oder ändere zuerst das Setup.');p.archived=!p.archived;if(p.archived){data.active=data.active.filter(x=>x!==p.id);data.team1=data.team1.filter(x=>x!==p.id);if(data.startDealerId===p.id)data.startDealerId=data.active[0]||null}save();renderAll()};if(!used)row.querySelector('.deletePlayer')?.addEventListener('click',()=>{if(!confirm(`„${p.name}“ wirklich löschen?`))return;data.players=data.players.filter(x=>x.id!==p.id);data.active=data.active.filter(x=>x!==p.id);data.team1=data.team1.filter(x=>x!==p.id);save();renderAll()})})}
 
 function loadRuleDraft(id=data.ui.ruleProfileId||data.activeProfileId){const p=data.profiles.find(x=>x.id===id)||data.profiles[0];data.ui.ruleProfileId=p.id;ruleDraft=clone(p);ruleDirty=false;renderRuleEditor()}
@@ -771,11 +811,19 @@ function openHighlights(id,poster=false){
  Highlights.open({rows,result,pname,roundPoints,isCorrection,fmt,poster});
 }
 function bind(){
+ PlayerTotals.bind(allPlayerTotals,savePlayerTotals);
+ Highlights.bindRule(()=>data.dealerRule||'off',mode=>{
+  const previous=data.dealerRule;
+  data.dealerRule=mode;
+  if(save())return true;
+  data.dealerRule=previous;
+  return false;
+ });
  $('drawDealer').onclick=()=>Highlights.draw(data.active.map(pname),index=>{
   const selector=$('startDealer');
   selector.value=data.active[index];
   selector.dispatchEvent(new Event('change'));
- });
+ },data.dealerRule);
  $('liveReplay').onclick=$('finalReplay').onclick=()=>openHighlights(data.sessionId);
  $('finalPoster').onclick=()=>openHighlights(data.sessionId,true);
  $('history').addEventListener('click',e=>{
