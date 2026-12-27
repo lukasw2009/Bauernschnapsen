@@ -95,6 +95,8 @@ function normalizeData(d){
  d.ui=normalizeUi(d.ui);d.schema=13;
  const p=d.profiles.find(x=>x.id===d.activeProfileId)||d.profiles[0];
  if(!d.started){d.active=d.active.filter(id=>!d.players.find(pl=>pl.id===id)?.archived);d.team1=d.team1.filter(id=>d.active.includes(id));}
+ // Ältere Zweier-Aufstellungen können noch auf die manuelle Seitenwahl warten.
+ if(!d.started&&p.players===2&&d.active.length===2&&!d.team1.length)d.team1=[d.active[0]];
  const three=threePlayerMode(p),validSetup=three?d.active.length===3:(d.active.length===p.players&&d.team1.length===p.teamSize&&d.active.filter(id=>!d.team1.includes(id)).length===p.players-p.teamSize);
  if(three)d.team1=[];
  if(d.started&&!validSetup)d.started=false;
@@ -162,11 +164,10 @@ function fmt(n){return Number.isInteger(Number(n))?String(Number(n)):String(Math
 function teamSnapshot(){return{team1:[...data.team1],team2:[...side2()]}}
 function nextDealer(id){if(!data.active.length)return null;const i=data.active.indexOf(id);return data.active[(i<0?0:i+1)%data.active.length]}
 function currentDealer(){return data.board?.dealerId&&data.active.includes(data.board.dealerId)?data.board.dealerId:(data.startDealerId||data.active[0]||null)}
-function goalReached(side){const p=profile(),v=data.board.points[side-1];return p.scoreMode==='down'?v<=0:v>=p.limit}
 function isCorrection(r){return !!r?.correction||r?.type==='Korrektur'}
 function roundPoints(r){return window.AnnouncementStats.roundPoints(r)}
 function playerRoundPoints(r,id){return window.AnnouncementStats.playerPoints(r,id)}
-function roundPointsText(r){const actual=roundPoints(r),nominal=Number(r.points)||0;return `${fmt(actual)} Punkte${Math.abs(actual-nominal)>0.000001?` (Regelwert ${fmt(nominal)})`:''}`}
+function roundPointsText(r){const actual=roundPoints(r),nominal=Number(r.points)||0;return `${fmt(actual)} ${actual===1?"Punkt":"Punkte"}${Math.abs(actual-nominal)>0.000001?` (Regelwert ${fmt(nominal)})`:''}`}
 function individualScoreText(r){if(!r.threePlayer||r.winner!==2)return '';const ids=r.team2||[],values=ids.map(id=>playerRoundPoints(r,id));return new Set(values).size>1?ids.map((id,i)=>`${pname(id)}: ${fmt(values[i])} Punkte`).join(' · '):''}
 function correctionLabel(n){const v=Number(n)||0;return(v>0?'+':'')+fmt(v)}
 function clampScore(n,p=profile()){return Math.max(0,Math.min(Number(p.limit)||999,Number(n)||0))}
@@ -176,7 +177,13 @@ function correctionText(r,n1,n2){if(!isCorrection(r))return'';if(r.threePlayer&&
 function bommerlCount(r){return r?.bommerlTo?Math.max(1,Number(r.bommerlCount)||1):0}
 function bommerlEventText(r,n1,n2){const count=bommerlCount(r);if(!count)return'';return`${count>1?'Doppel-Bommerl':'Bommerl'} für ${r.bommerlTo===1?n1:n2}`}
 function roundStatusForSession(id){const s=data.series.find(x=>x.sessionId===id);if(s)return s.threePlayer?{type:'win3',winnerPlayerIds:s.winnerPlayerIds||[],label:'Gewonnen'}:{type:'win',winner:s.winner,label:'Gewonnen'};const e=data.endedSessions.find(x=>x.sessionId===id);if(e)return{type:'manual',label:'Manuell beendet'};if(data.started&&data.sessionId===id)return{type:'active',label:'Aktives Spiel'};const p=(data.pausedGames||[]).find(x=>String(x.sessionId)===String(id));if(p)return{type:'paused',pausedId:p.id,label:'Pausiert'};return{type:'open',label:'Nicht beendet'}}
-function latestRoundCanResume(sessionId=data.sessionId){const r=data.rounds[0];return !!r&&!data.started&&String(r.sessionId)===String(sessionId)&&(!!r.seriesWinner||!!r.seriesWinnerIds?.length)}
+function latestRoundCanResume(sessionId=data.sessionId){
+ if(data.started||sessionId!==data.sessionId||!data.board.over||!ready())return false;
+ const r=latestInGame();
+ if(!r||r.profileId!==profile().id||!(r.seriesWinner||r.seriesWinnerIds?.length))return false;
+ const same=(a,b)=>a?.length===b.length&&a.every((id,i)=>id===b[i]);
+ return r.threePlayer?same(r.players,data.active):same(r.team1,data.team1)&&same(r.team2,side2());
+}
 function pausedRounds(game){return data.rounds.filter(r=>String(r.sessionId)===String(game.sessionId)&&!isCorrection(r)).length}
 function pausedTeams(game){const p=data.profiles.find(x=>x.id===game.activeProfileId);if(threePlayerMode(p))return{t1:(game.active||[]).map(pname).join(' · ')||'3 Spieler',t2:''};const t1=(game.team1||[]).map(pname).join(' + ')||'Seite 1',t2=(game.active||[]).filter(id=>!(game.team1||[]).includes(id)).map(pname).join(' + ')||'Seite 2';return{t1,t2}}
 function pausedSnapshot(){
@@ -187,7 +194,10 @@ function savePausedCurrent(){
 }
 function pauseGame(){
  if(!data.started)return false;
- savePausedCurrent();data.started=false;data.ui.page='game';save();closeGameMenu();renderAll();toast('Partie pausiert');window.scrollTo({top:0,behavior:'smooth'});return true;
+ const previous=clone(data);
+ savePausedCurrent();data.started=false;data.ui.page='game';
+ if(!save()){data=previous;return false}
+ closeGameMenu();renderAll();toast('Partie pausiert');window.scrollTo({top:0,behavior:'smooth'});return true;
 }
 function resumePausedGame(id){
  const game=(data.pausedGames||[]).find(g=>String(g.id)===String(id));if(!game)return;
@@ -195,8 +205,21 @@ function resumePausedGame(id){
  const active=(game.active||[]).filter(pid=>data.players.some(pl=>pl.id===pid)),team1=(game.team1||[]).filter(pid=>active.includes(pid));
  if(threePlayerMode(p)?active.length!==3:(active.length!==p.players||team1.length!==p.teamSize))return alert('Diese pausierte Partie kann nicht fortgesetzt werden, weil Spieler oder Regeln nicht mehr passen.');
  if(data.started&&!confirm('Aktuelle Partie pausieren und diese Partie fortsetzen?'))return;
+ const previous=clone(data);
  if(data.started)savePausedCurrent();
- data.activeProfileId=game.activeProfileId;data.active=[...active];data.team1=[...team1];data.startDealerId=game.startDealerId&&active.includes(game.startDealerId)?game.startDealerId:active[0];data.sessionId=game.sessionId;data.board=clone(game.board);data.board.over=false;data.started=true;selectedGame=game.selectedGame||'__normal';selectedModifier=game.selectedModifier||'base';selectedNormal=Number.isFinite(Number(game.selectedNormal))?Number(game.selectedNormal):(p.normalPoints[0]||1);selectedDeclarer=active.includes(game.selectedDeclarer||game.selectedResultPlayer)?(game.selectedDeclarer||game.selectedResultPlayer):null;selectedFlecker=game.selectedFlecker&&active.includes(game.selectedFlecker)?game.selectedFlecker:null;selectedDoubleFlecker=game.selectedDoubleFlecker&&active.includes(game.selectedDoubleFlecker)&&game.selectedDoubleFlecker!==selectedFlecker?game.selectedDoubleFlecker:null;selectedHalver=active.includes(game.selectedHalver)?game.selectedHalver:null;data.pausedGames=data.pausedGames.filter(g=>String(g.id)!==String(game.id));save();closeGameMenu();renderAll();showPage('score');toast('Partie fortgesetzt');
+ data.activeProfileId=game.activeProfileId;data.active=[...active];data.team1=[...team1];data.startDealerId=game.startDealerId&&active.includes(game.startDealerId)?game.startDealerId:active[0];data.sessionId=game.sessionId;data.board=clone(game.board);data.board.over=false;data.started=true;selectedGame=game.selectedGame||'__normal';selectedModifier=game.selectedModifier||'base';selectedNormal=Number.isFinite(Number(game.selectedNormal))?Number(game.selectedNormal):(p.normalPoints[0]||1);selectedDeclarer=active.includes(game.selectedDeclarer||game.selectedResultPlayer)?(game.selectedDeclarer||game.selectedResultPlayer):null;selectedFlecker=game.selectedFlecker&&active.includes(game.selectedFlecker)?game.selectedFlecker:null;selectedDoubleFlecker=game.selectedDoubleFlecker&&active.includes(game.selectedDoubleFlecker)&&game.selectedDoubleFlecker!==selectedFlecker?game.selectedDoubleFlecker:null;selectedHalver=active.includes(game.selectedHalver)?game.selectedHalver:null;data.pausedGames=data.pausedGames.filter(g=>String(g.id)!==String(game.id));
+ data.ui.page='game';
+ if(!saveRoundDraft()){
+  data=previous;
+  const draft=data.roundDraft||{};
+  selectedGame=draft.selectedGame||'__normal';selectedModifier=draft.selectedModifier||'base';
+  selectedNormal=draft.selectedNormal||profile().normalPoints[0];
+  selectedDeclarer=draft.selectedDeclarer||draft.selectedResultPlayer||null;
+  selectedFlecker=draft.selectedFlecker||null;selectedDoubleFlecker=draft.selectedDoubleFlecker||null;selectedHalver=draft.selectedHalver||null;
+  return;
+ }
+ submitLockedUntil=0;roundSaveFailed=false;
+ closeGameMenu();renderAll();window.scrollTo(0,0);
 }
 function deletePausedGame(id){
  const game=(data.pausedGames||[]).find(g=>String(g.id)===String(id));if(!game)return;
@@ -208,13 +231,24 @@ function recordEndedSession(reason='manual'){
  const p=profile(),t=teamSnapshot();data.endedSessions.unshift({id:uid(),sessionId:data.sessionId,at:nowIso(),profileId:p.id,profileName:p.name,team1:[...t.team1],team2:[...t.team2],board:clone(data.board),rounds:rs.length,reason});
 }
 function removeSessionRecords(sessionId){const id=String(sessionId);data.rounds=data.rounds.filter(r=>String(r.sessionId||r.id)!==id);data.series=data.series.filter(s=>String(s.sessionId||s.id)!==id);data.endedSessions=data.endedSessions.filter(s=>String(s.sessionId||s.id)!==id);data.pausedGames=(data.pausedGames||[]).filter(s=>String(s.sessionId||s.id)!==id)}
-function resetSession({dealer=currentDealer(),keepStarted=true}={}){data.sessionId=uid();data.startDealerId=dealer&&data.active.includes(dealer)?dealer:(data.active[0]||null);data.board=blankBoard(data.startDealerId);data.started=keepStarted;selectedGame='__normal';selectedModifier='base';selectedNormal=profile().normalPoints[0]||1;selectedDeclarer=threePlayerMode()?nextDealer(data.startDealerId):null;selectedFlecker=null;selectedDoubleFlecker=null;selectedHalver=null;data.roundDraft=null;save()}
+function resetSession({dealer=currentDealer()}={}){
+ data.sessionId=uid();
+ data.startDealerId=data.active.includes(dealer)?dealer:data.active[0];
+ data.board=blankBoard(data.startDealerId);
+ data.started=true;
+ data.roundDraft=null;
+ if(!save())return false;
+ selectedGame='__normal';selectedModifier='base';selectedNormal=profile().normalPoints[0];
+ selectedDeclarer=threePlayerMode()?nextDealer(data.startDealerId):null;
+ selectedFlecker=null;selectedDoubleFlecker=null;selectedHalver=null;
+ return true;
+}
 function addPlayerFrom(inputId){
  const input=$(inputId),n=input?.value.trim();if(!n)return;
  if(data.players.some(p=>p.name.toLowerCase()===n.toLowerCase()))return alert('Name existiert bereits.');
  const pl={id:uid(),name:n,archived:false};data.players.push(pl);
  if(inputId==='setupNewPlayer'&&!data.started&&data.active.length<profile().players){data.active.push(pl.id);if(!data.startDealerId)data.startDealerId=pl.id;data.board=blankBoard(data.startDealerId)}
- input.value='';save();renderAll();
+ input.value='';if(inputId==='setupNewPlayer'){refreshLineup();if(data.active.length<profile().players)input.focus()}else{save();renderAll()}
 }
 
 function selectedAnnouncement(){if(selectedGame==='__normal')return{normal:true,name:'Normal',points:selectedNormal,allowedModifierIds:profile().modifiers.map(m=>m.id)};const i=Number(selectedGame);return profile().announcements[i]||{normal:true,name:'Normal',points:selectedNormal,allowedModifierIds:profile().modifiers.map(m=>m.id)}}
@@ -230,7 +264,7 @@ function isHalfModifier(){const m=modifierDef();return !!m&&isHalfValue(m.id,m.n
 function isPlainSelection(){return selectedAnnouncement().normal&&selectedModifier==='base'}
 function isPlainRoundRecord(r){return r.type==='Normal'&&(!r.modifierId||r.modifierId==='base')&&(!r.modifier||r.modifier==='Normal')}
 function roundRoleFields(){const applies=!isPlainSelection();return{roleModelVersion:2,declarationApplicable:applies,declarerId:applies?selectedDeclarer:null,resultPlayerId:!applies&&threePlayerMode()?selectedDeclarer:null,fleckerId:isFleckModifier()?selectedFlecker:null,doubleFleckerId:isDoubleFleckModifier()?selectedDoubleFlecker:null,halverId:isHalfModifier()?selectedHalver:null}}
-function saveRoundDraft(){data.roundDraft={sessionId:data.sessionId,selectedGame,selectedModifier,selectedNormal,selectedDeclarer:isPlainSelection()?null:selectedDeclarer,selectedResultPlayer:isPlainSelection()&&threePlayerMode()?selectedDeclarer:null,selectedFlecker,selectedDoubleFlecker,selectedHalver};save()}
+function saveRoundDraft(){data.roundDraft={sessionId:data.sessionId,selectedGame,selectedModifier,selectedNormal,selectedDeclarer:isPlainSelection()?null:selectedDeclarer,selectedResultPlayer:isPlainSelection()&&threePlayerMode()?selectedDeclarer:null,selectedFlecker,selectedDoubleFlecker,selectedHalver};return save()}
 function renderRoundActors(three){
  const plain=isPlainSelection();
  if(!data.active.includes(selectedDeclarer)||plain&&!three)selectedDeclarer=null;
@@ -254,44 +288,48 @@ function restoreRoundSelection(r){
 }
 function roundActorText(r){if(isCorrection(r))return'';return[isPlainRoundRecord(r)?'Normal ohne Ansage':r.declarerId?`Ansager: ${pname(r.declarerId)}`:'Ansager: nicht erfasst',r.fleckerId?`Gefleckt von: ${pname(r.fleckerId)}`:null,r.doubleFleckerId?`Doppelfleck von: ${pname(r.doubleFleckerId)}`:null,r.halverId?`Halbiert von: ${pname(r.halverId)}`:null].filter(Boolean).join(' · ')}
 
+function preview(winner){
+ return projectRound(data.board, profile(), data.active, selectedDeclarer, winner, roundValue());
+}
+function winnerText(winner){
+ const ids=threePlayerMode()
+  ? data.active.filter(id=>(id===selectedDeclarer)===(winner===1))
+  : winner===1?data.team1:side2();
+ return ids.map(pname).join(' + ');
+}
+function previewText(outcome){
+ const score=scorePair(outcome.reached);
+ if(outcome.after.over)return score+' · Partie endet';
+ if(outcome.bommerlTo)return score+' · Bommerl '+outcome.after.bommerl.join(' : ');
+ return '→ '+score;
+}
+function missingInput(){
+ if(!Number.isFinite(roundValue())||roundValue()<=0)return 'Prüfe den Punktwert im Regelprofil.';
+ if(!isPlainSelection()&&!data.active.includes(selectedDeclarer))return 'Wähle zuerst den Ansager.';
+ if(isFleckModifier()&&(!data.active.includes(selectedFlecker)||selectedFlecker===selectedDeclarer))return 'Wähle eine andere Person für den ersten Fleck.';
+ if(isDoubleFleckModifier()&&(!data.active.includes(selectedDoubleFlecker)||[selectedDeclarer,selectedFlecker].includes(selectedDoubleFlecker)))return 'Wähle eine dritte Person für den Doppelfleck.';
+ if(isHalfModifier()&&!data.active.includes(selectedHalver))return 'Wähle die Person, die halbiert.';
+ if(threePlayerMode()&&!data.active.includes(selectedDeclarer))return 'Wähle einen Spieler.';
+ return '';
+}
 function addRound(winner){
- if(!data.started||!ready()||data.board.over)return;
+ if(!data.started||!ready()||data.board.over||missingInput())return;
  if(Date.now()<submitLockedUntil&&roundInputRevision===lastSubmitRevision)return;
- const pts=Number(roundValue());if(!Number.isFinite(pts)||pts<=0){alert('Die Rundenwertung muss größer als 0 sein. Prüfe das Regelprofil.');return}
- if(!isPlainSelection()&&!data.active.includes(selectedDeclarer))return alert('Bitte auswählen, wer ansagt oder das gewertete Spiel spielt.');
- if(isFleckModifier()&&(!data.active.includes(selectedFlecker)||selectedFlecker===selectedDeclarer))return alert('Bitte einen anderen Spieler für den ersten Fleck auswählen.');
- if(isDoubleFleckModifier()&&(!data.active.includes(selectedDoubleFlecker)||[selectedDeclarer,selectedFlecker].includes(selectedDoubleFlecker)))return alert('Bitte drei verschiedene Personen für Ansage, Fleck und Doppelfleck auswählen.');
- if(isHalfModifier()&&!data.active.includes(selectedHalver))return alert('Bitte auswählen, wer halbiert.');
+ const outcome=preview(winner);
+ if(data.ui.confirmRound&&!confirm(winnerText(winner)+' · '+$('roundSummary').textContent+'\n'+previewText(outcome)+'\nRunde eintragen?'))return;
  const previousData=clone(data);
  const p=profile(),a=selectedAnnouncement(),before=clone(data.board),dealer=currentDealer();
+ const {reached,after,seriesWinner,seriesWinnerIds,bommerlTo,bommerlCount:bommerlCountValue,doubleBommerl}=outcome;
+ const pts=Number(roundValue());
+ data.board=clone(after);
  if(threePlayerMode(p)){
-  if(!selectedDeclarer||!data.active.includes(selectedDeclarer))return alert('Bitte den Ansager auswählen.');
   const declarerId=selectedDeclarer,defenderIds=data.active.filter(id=>id!==declarerId),creditedIds=winner===1?[declarerId]:defenderIds;
-  creditedIds.forEach(id=>{const i=data.active.indexOf(id);if(i<0)return;if(p.scoreMode==='down')data.board.points[i]=Math.max(0,data.board.points[i]-pts);else data.board.points[i]=Math.min(p.limit,data.board.points[i]+pts)});
-  const reached=clone(data.board),seriesWinnerIds=data.active.filter((id,i)=>p.scoreMode==='down'?data.board.points[i]<=0:data.board.points[i]>=p.limit);
-  if(seriesWinnerIds.length)data.board.over=true;
-  const next=nextDealer(dealer);data.board.dealerId=next;const after=clone(data.board);
   const rec={id:uid(),sessionId:data.sessionId,at:nowIso(),profileId:p.id,profileName:p.name,type:a.name,modifier:modifierLabel(),modifierId:selectedModifier,points:pts,basePoints:a.normal?selectedNormal:a.points,fleckerId:isFleckModifier()?selectedFlecker:null,doubleFleckerId:isDoubleFleckModifier()?selectedDoubleFlecker:null,team1:[declarerId],team2:[...defenderIds],winner,beforeBoard:before,reachedBoard:reached,afterBoard:after,bommerlTo:null,bommerlCount:0,doubleBommerl:false,seriesWinner:null,dealerId:dealer,threePlayer:true,players:[...data.active],declarerId,roundWinnerIds:[...creditedIds],seriesWinnerIds:[...seriesWinnerIds],...roundRoleFields()};
   data.rounds.unshift(rec);
   if(seriesWinnerIds.length){data.series.unshift({id:uid(),sessionId:data.sessionId,at:rec.at,profileId:p.id,profileName:p.name,team1:[],team2:[...data.active],winner:0,bommerl:[...data.board.bommerl],threePlayer:true,players:[...data.active],winnerPlayerIds:[...seriesWinnerIds],winnerPlayerId:seriesWinnerIds.length===1?seriesWinnerIds[0]:null});data.pausedGames=(data.pausedGames||[]).filter(g=>String(g.sessionId)!==String(data.sessionId));data.started=false;data.ui.page='history'}
-  finishRoundSave(rec,previousData,nextDealer(next)||data.active[0]||null);return;
+  finishRoundSave(rec,previousData,nextDealer(after.dealerId)||data.active[0]||null);return;
  }
  const teams=teamSnapshot();
- if(p.scoreMode==='down')data.board.points[winner-1]=Math.max(0,data.board.points[winner-1]-pts);else data.board.points[winner-1]=Math.min(p.limit,data.board.points[winner-1]+pts);
- const reached=clone(data.board);let bommerlTo=null,bommerlCountValue=0,doubleBommerl=false,seriesWinner=null;
- if(goalReached(winner)){
-  const loser=winner===1?2:1;
-  if(p.bommerl>0){
-   bommerlTo=loser;
-   const rawCount=p.scoreMode==='down'&&Number(before.points[loser-1])===Number(p.limit)?2:1,beforeBommerl=Number(data.board.bommerl[loser-1])||0;
-   doubleBommerl=rawCount>1;bommerlCountValue=Math.max(1,Math.min(rawCount,Number(p.bommerl)-beforeBommerl));
-   data.board.bommerl[loser-1]=Math.min(Number(p.bommerl),beforeBommerl+rawCount);
-   if(data.board.bommerl[loser-1]>=p.bommerl){data.board.over=true;seriesWinner=winner}else data.board.points=[initialScore(p),initialScore(p)]
-  }
-  else{data.board.over=true;seriesWinner=winner}
- }
- const next=nextDealer(dealer);data.board.dealerId=next;
- const after=clone(data.board);
  const rec={id:uid(),sessionId:data.sessionId,at:nowIso(),profileId:p.id,profileName:p.name,type:a.name,modifier:modifierLabel(),modifierId:selectedModifier,points:pts,basePoints:a.normal?selectedNormal:a.points,declarerId:data.active.includes(selectedDeclarer)?selectedDeclarer:null,fleckerId:isFleckModifier()?selectedFlecker:null,doubleFleckerId:isDoubleFleckModifier()?selectedDoubleFlecker:null,team1:[...teams.team1],team2:[...teams.team2],winner,beforeBoard:before,reachedBoard:reached,afterBoard:after,bommerlTo,bommerlCount:bommerlCountValue,doubleBommerl,seriesWinner,dealerId:dealer,...roundRoleFields()};
  data.rounds.unshift(rec);
  if(seriesWinner){data.series.unshift({id:uid(),sessionId:data.sessionId,at:rec.at,profileId:p.id,profileName:p.name,team1:[...teams.team1],team2:[...teams.team2],winner,bommerl:[...data.board.bommerl]});data.pausedGames=(data.pausedGames||[]).filter(g=>String(g.sessionId)!==String(data.sessionId));data.started=false;data.ui.page='history'}
@@ -302,19 +340,21 @@ function addRound(winner){
 function finishRoundSave(rec,previousData,nextDeclarer){
  rec.scoreMode=profile().scoreMode;rec.scoreLimit=Number(profile().limit);rec.effectivePoints=roundPoints(rec);
  data.roundDraft=null;
+ if(!data.started)data.ui.historyCurrent=false;
  if(!save()){
   data=previousData;roundSaveFailed=true;submitLockedUntil=0;renderAll();return false;
  }
+ if(!data.started)$('historySearch').value='';
  roundSaveFailed=false;lastSubmitRevision=roundInputRevision;submitLockedUntil=Date.now()+420;
- selectedDeclarer=nextDeclarer;selectedModifier='base';selectedFlecker=null;selectedDoubleFlecker=null;selectedHalver=null;
- renderAll();return true;
+ selectedGame='__normal';selectedNormal=profile().normalPoints[0];selectedDeclarer=nextDeclarer;selectedModifier='base';selectedFlecker=null;selectedDoubleFlecker=null;selectedHalver=null;
+ renderAll();window.scrollTo(0,0);return true;
 }
 function renderRoundReceipt(){
  $('roundSaveError').classList.toggle('hidden',!roundSaveFailed);
- const rec=data.rounds[0],show=!!rec&&['game','score','history'].includes(data.ui.page),receipt=$('lastRoundReceipt');
+ const rec=data.started?latestInGame():data.rounds[0],show=!!rec&&data.ui.page==='history'&&!latestRoundCanResume()&&!$('historySearch').value&&data.ui.historyView==='games'&&!data.ui.historyCurrent,receipt=$('lastRoundReceipt');
  receipt.classList.toggle('hidden',!show);if(!rec){receipt.removeAttribute('data-round-id');return}
  receipt.setAttribute('data-round-id',rec.id);
- $('lastRoundReceiptName').textContent=isCorrection(rec)?'Punktekorrektur gespeichert':`${rec.type} · ${rec.modifier||'Normal'} · ${roundPointsText(rec)}`;
+ $('lastRoundReceiptName').textContent=isCorrection(rec)?'Punktekorrektur gespeichert':roundDescription(rec);
  const winner=rec.winner===1?rec.team1:rec.winner===2?rec.team2:[];
  $('lastRoundReceiptDetail').textContent=[winner.length?`Gewonnen: ${winner.map(pname).join(' + ')}`:null,individualScoreText(rec),roundActorText(rec),new Date(rec.at).toLocaleTimeString('de-AT',{hour:'2-digit',minute:'2-digit'})].filter(Boolean).join(' · ');
 }
@@ -322,10 +362,12 @@ function renderRoundReceipt(){
 function applyCorrection(side,delta){
  if(!data.started||!ready()||data.board.over)return;
  side=Number(side);delta=Number(delta);const p=profile(),maxSide=threePlayerMode(p)?3:2;if(side<1||side>maxSide||!Number.isFinite(delta)||delta===0)return alert('Bitte eine gültige Korrektur eingeben.');
- const before=clone(data.board),next=clampScore(Number(data.board.points[side-1])+delta,p);if(next===Number(data.board.points[side-1]))return alert('Diese Korrektur ändert den Punktestand nicht.');
+ const previous=clone(data),before=clone(data.board),next=clampScore(Number(data.board.points[side-1])+delta,p);if(next===Number(data.board.points[side-1]))return alert('Diese Korrektur ändert den Punktestand nicht.');
+ delta=Number((next-before.points[side-1]).toFixed(9));
  data.board.points[side-1]=next;const after=clone(data.board),teams=teamSnapshot(),three=threePlayerMode(p),targetId=three?data.active[side-1]:null,n1=teams.team1.map(pname).join(' + ')||'Seite 1',n2=teams.team2.map(pname).join(' + ')||'Seite 2';
  data.rounds.unshift({id:uid(),sessionId:data.sessionId,at:nowIso(),profileId:p.id,profileName:p.name,type:'Korrektur',modifier:correctionLabel(delta),modifierId:'manual_correction',points:Math.abs(delta),team1:three?[]:[...teams.team1],team2:three?[...data.active]:[...teams.team2],winner:0,beforeBoard:before,reachedBoard:after,afterBoard:after,bommerlTo:null,bommerlCount:0,doubleBommerl:false,seriesWinner:null,dealerId:currentDealer(),correction:true,correctionSide:side,correctionDelta:delta,threePlayer:three,players:three?[...data.active]:undefined,correctionPlayerId:targetId});
- save();renderAll();renderCorrectionPanel();toast(`${three?pname(targetId):(side===1?n1:n2)} ${correctionLabel(delta)}`);
+ if(!save()){data=previous;roundSaveFailed=true;renderAll();return}
+ roundSaveFailed=false;renderAll();renderCorrectionPanel();toast(`${three?pname(targetId):(side===1?n1:n2)} ${correctionLabel(delta)}`);
 }
 
 function customCorrection(side,dir){
@@ -334,13 +376,32 @@ function customCorrection(side,dir){
 }
 
 function undoRound(){
- const r=data.rounds[0];if(!r||r.sessionId!==data.sessionId)return false;
- if(!confirm('Letzte Runde wirklich rückgängig machen?'))return false;
- data.rounds.shift();data.board=clone(r.beforeBoard||blankBoard());restoreRoundSelection(r);
- if(r.seriesWinner||r.seriesWinnerIds?.length){const i=data.series.findIndex(s=>s.sessionId===r.sessionId);if(i>=0)data.series.splice(i,1);data.started=true;data.board.over=false;data.ui.page='score'}
- save();renderAll();return true;
+ const r=latestInGame();
+ if(!r||(!data.started&&!latestRoundCanResume()))return false;
+ if(!confirm('Letzten Eintrag dieser Partie rückgängig machen?'))return false;
+ const previous=clone(data);
+ data.rounds.splice(data.rounds.indexOf(r),1);
+ data.board=clone(r.beforeBoard||blankBoard());
+ if(r.seriesWinner||r.seriesWinnerIds?.length){
+  data.series=data.series.filter(s=>s.sessionId!==r.sessionId);
+  data.started=true;data.board.over=false;
+ }
+ data.ui.page='game';
+ if(!save()){data=previous;roundSaveFailed=true;renderAll();return false}
+ roundSaveFailed=false;submitLockedUntil=0;
+ restoreRoundSelection(r);
+ renderAll();window.scrollTo(0,0);return true;
 }
-function startGame(){if(!ready())return;data.started=true;data.sessionId=uid();if(!data.startDealerId||!data.active.includes(data.startDealerId))data.startDealerId=data.active[0]||null;data.board=blankBoard(data.startDealerId);selectedGame='__normal';selectedModifier='base';selectedNormal=profile().normalPoints[0]||1;selectedDeclarer=threePlayerMode()?nextDealer(data.startDealerId):null;selectedFlecker=null;selectedDoubleFlecker=null;selectedHalver=null;data.roundDraft=null;save();data.ui.page='game';renderAll();window.scrollTo({top:0,behavior:'smooth'})}
+function startGame(dealer=data.startDealerId){
+ if(data.started||!ready())return;
+ const previous=clone(data);
+ data.ui.page='game';
+ if(!resetSession({dealer})){data=previous;renderAll();return}
+ submitLockedUntil=0;
+ roundSaveFailed=false;
+ renderAll();
+ window.scrollTo(0,0);
+}
 function editSetup(){
  if(!data.started)return;
  const has=data.rounds.some(r=>r.sessionId===data.sessionId);if(has&&!confirm('Laufendes Spiel beenden und Setup ändern? Der Zwischenstand bleibt im Verlauf.'))return;
@@ -348,30 +409,87 @@ function editSetup(){
 }
 function newSeries(){
  if(!data.started)return;
+ const previous=clone(data);
  if(!data.board.over){const has=data.rounds.some(r=>r.sessionId===data.sessionId);if(has&&!confirm('Aktuelle Partie vorzeitig beenden und eine neue mit denselben Spielern starten?'))return;if(has)recordEndedSession('new_series')}
- const dealer=currentDealer();resetSession({dealer,keepStarted:true});closeGameMenu();renderAll();showPage('game');
+ data.ui.page='game';
+ if(!resetSession()){data=previous;return}
+ submitLockedUntil=0;roundSaveFailed=false;
+ closeGameMenu();renderAll();window.scrollTo(0,0);
 }
 function endGame(){
  if(!data.started)return;const has=data.rounds.some(r=>r.sessionId===data.sessionId);if(has&&!confirm('Dieses Spiel wirklich vorzeitig beenden? Der aktuelle Stand bleibt im Verlauf.'))return;if(has)recordEndedSession('manual');data.started=false;save();closeGameMenu();renderAll();showPage('game');
 }
 
+function fillGuests(){
+ if(data.started)return;
+ // Gleiche Gastnamen wiederverwenden, damit die Spielerliste klein bleibt.
+ for(let i=1;data.active.length<profile().players;i++){
+  const name='Gast '+i;
+  let guest=data.players.find(pl=>pl.name.toLowerCase()===name.toLowerCase());
+  if(guest&&(guest.archived||data.active.includes(guest.id)))continue;
+  if(!guest){
+   guest={id:uid(),name,archived:false};
+   data.players.push(guest);
+  }
+  data.active.push(guest.id);
+ }
+ refreshLineup();
+}
+function shuffleTeams(){
+ if(data.started||data.active.length!==profile().players||threePlayerMode())return;
+ const seats=[...data.active];
+ for(let i=seats.length-1;i>0;i--){
+  const j=Math.floor(Math.random()*(i+1));
+  [seats[i],seats[j]]=[seats[j],seats[i]];
+ }
+ data.team1=seats.slice(0,profile().teamSize);
+ refreshLineup();
+}
+function refreshLineup(){
+ if(!data.active.includes(data.startDealerId))data.startDealerId=data.active[0]||null;
+ if(profile().players===2&&data.active.length===2&&!data.team1.length)data.team1=[data.active[0]];
+ data.board=blankBoard(data.startDealerId);
+ save();
+ renderAll();
+}
 function renderProfiles(){
  const opts=data.profiles.map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
- $('quickProfile').innerHTML=opts;$('quickProfile').value=data.activeProfileId;$('quickProfile').disabled=data.started;
- $('subtitle').textContent=`${profile().name} · ${profile().players} Spieler · ${profile().scoreMode==='down'?profile().limit+' runter':'bis '+profile().limit}`;
+ const select=$('quickProfile'),p=profile();
+ select.innerHTML=opts;select.value=data.activeProfileId;select.disabled=data.started;
+ $('profileSizes').replaceChildren();
+ for(const n of [2,3,4]){
+  const option=data.profiles.find(item=>item.players===n);
+  if(!option)continue;
+  const b=document.createElement('button');
+  b.type='button';b.textContent=n+' Spieler';
+  b.setAttribute('aria-pressed',String(n===p.players));
+  b.onclick=()=>{
+   if(data.started||profile().players===n)return;
+   select.value=option.id;select.dispatchEvent(new Event('change'));
+  };
+  $('profileSizes').append(b);
+ }
+ const limit=p.scoreMode==='down'?p.limit+' auf 0':'0 auf '+p.limit;
+ $('subtitle').textContent=[limit+' Punkte',threePlayerMode()?'Jeder für sich':p.bommerl?p.bommerl+' Bommerl':'Ohne Bommerl'].join('  ·  ');
 }
 function renderSetup(){
+ if(data.started)return;
  const p=profile(),three=threePlayerMode(p),players=data.players.filter(x=>!x.archived),wrap=$('activePlayers');wrap.innerHTML='';
  if(three)data.team1=[];
- if($('setupHint'))$('setupHint').textContent=three?'Drei Spieler wählen. Jeder hat seinen eigenen Punktestand.':'Spieler wählen und Seite 1 festlegen.';
- if(!players.length)wrap.innerHTML='<div class="emptyInline">Noch keine Spieler angelegt.</div>';
- players.forEach(pl=>{const active=data.active.includes(pl.id),b=document.createElement('button');b.type='button';b.className='playerBtn'+(active?' active':'');b.textContent=pl.name;b.setAttribute('aria-pressed',active?'true':'false');b.setAttribute('aria-label',`${pl.name} ${active?'aus der Partie entfernen':'zur Partie hinzufügen'}`);b.onclick=()=>{if(data.active.includes(pl.id)){data.active=data.active.filter(x=>x!==pl.id);data.team1=data.team1.filter(x=>x!==pl.id)}else if(data.active.length<p.players)data.active.push(pl.id);if(three)data.team1=[];else data.team1=data.team1.filter(x=>data.active.includes(x));if(!data.active.includes(data.startDealerId))data.startDealerId=data.active[0]||null;data.board=blankBoard(data.startDealerId);save();renderAll()};wrap.appendChild(b)});
+ $('setupHint').textContent=players.length?'Namen antippen oder neue Spieler hinzufügen.':'Gib eure Namen ein oder starte mit Gästen.';
+ $('setupCount').textContent=data.active.length+' / '+p.players;
+ $('setupCount').classList.toggle('complete',data.active.length===p.players);
+ $('confirmRound').checked=!!data.ui.confirmRound;
+ players.forEach(pl=>{const active=data.active.includes(pl.id),b=document.createElement('button');b.type='button';b.className='playerBtn'+(active?' active':'');b.textContent=pl.name;b.disabled=!active&&data.active.length>=p.players;b.setAttribute('aria-pressed',active?'true':'false');b.setAttribute('aria-label',`${pl.name} ${active?'aus der Partie entfernen':'zur Partie hinzufügen'}`);b.onclick=()=>{if(data.active.includes(pl.id)){data.active=data.active.filter(x=>x!==pl.id);data.team1=data.team1.filter(x=>x!==pl.id)}else if(data.active.length<p.players)data.active.push(pl.id);if(three)data.team1=[];else data.team1=data.team1.filter(x=>data.active.includes(x));refreshLineup()};wrap.appendChild(b)});
  const missingPlayers=Math.max(0,p.players-data.active.length),missingTeam=three?0:Math.max(0,p.teamSize-data.team1.length);
- $('activeHint').textContent=!players.length?'Namen eintragen, dann Spieler auswählen.':players.length<p.players?`Du brauchst ${p.players} Spieler. Aktuell verfügbar: ${players.length}.`:missingPlayers?`Noch ${missingPlayers} ${missingPlayers===1?'Spieler':'Spieler'} auswählen.`:missingTeam?`Noch ${missingTeam} ${missingTeam===1?'Spieler':'Spieler'} für Seite 1 wählen.`:'Bereit zum Start.';
- const picker=$('teamPicker'),pickField=$('teamPickField'),teamsSummary=$('teamsSummary');picker.innerHTML='';pickField?.classList.toggle('hidden',three);teamsSummary?.classList.toggle('hidden',three);$('teamPickLabel').textContent=`${p.teamSize} Spieler für Seite 1 auswählen`;
- if(!three){if(data.active.length!==p.players)picker.innerHTML='<div class="emptyInline">Erst alle Spieler für die Partie auswählen.</div>';if(data.active.length===p.players)data.active.forEach(id=>{const inTeam=data.team1.includes(id),name=pname(id),b=document.createElement('button');b.type='button';b.className='playerBtn'+(inTeam?' team1':'');b.textContent=name;b.disabled=!inTeam&&data.team1.length>=p.teamSize;b.setAttribute('aria-pressed',inTeam?'true':'false');b.setAttribute('aria-label',`${name} ${inTeam?'von Seite 1 entfernen':'zu Seite 1 hinzufügen'}`);b.onclick=()=>{if(data.team1.includes(id))data.team1=data.team1.filter(x=>x!==id);else if(data.team1.length<p.teamSize)data.team1.push(id);data.board=blankBoard(data.startDealerId);save();renderAll()};picker.appendChild(b)})}
+ $('activeHint').textContent=missingPlayers?'Noch '+missingPlayers+(missingPlayers===1?' Platz frei':' Plätze frei'):'Alle Plätze belegt';
+ $('fillGuests').classList.toggle('hidden',!missingPlayers);
+ $('clearSelection').classList.toggle('hidden',!!missingPlayers);
+ $('setupNewPlayer').closest('.setupAdd').classList.toggle('hidden',!missingPlayers);
+ const picker=$('teamPicker'),pickField=$('teamPickField'),teamsSummary=$('teamsSummary');picker.innerHTML='';pickField.classList.toggle('hidden',three||!!missingPlayers||p.players===2);teamsSummary.classList.toggle('hidden',three||!ready());$('teamPickLabel').textContent=`${p.teamSize} Spieler für Seite 1 auswählen`;
+ if(!three&&!missingPlayers&&p.players!==2){data.active.forEach(id=>{const inTeam=data.team1.includes(id),name=pname(id),b=document.createElement('button');b.type='button';b.className='playerBtn'+(inTeam?' team1':'');b.textContent=name;b.disabled=!inTeam&&data.team1.length>=p.teamSize;b.setAttribute('aria-pressed',inTeam?'true':'false');b.setAttribute('aria-label',`${name} ${inTeam?'von Seite 1 entfernen':'zu Seite 1 hinzufügen'}`);b.onclick=()=>{if(data.team1.includes(id))data.team1=data.team1.filter(x=>x!==id);else if(data.team1.length<p.teamSize)data.team1.push(id);data.board=blankBoard(data.startDealerId);save();renderAll()};picker.appendChild(b)})}
  $('team1Names').textContent=data.team1.map(pname).join(' + ')||'—';$('team2Names').textContent=ready()?side2().map(pname).join(' + '):'—';
- renderDealerSetup();$('startGame').disabled=!ready();$('startGame').textContent=ready()?'Spiel starten':missingPlayers?'Spieler auswählen':missingTeam?'Seite 1 festlegen':'Spiel vorbereiten';
+ $('dealerSetup').classList.toggle('hidden',!!missingPlayers);renderDealerSetup();$('startGame').disabled=!ready();$('startGame').textContent=ready()?'Spiel starten':missingPlayers?'Spieler auswählen':missingTeam?'Seite 1 festlegen':'Spiel vorbereiten';
 }
 
 function renderPausedGames(){
@@ -387,24 +505,95 @@ function renderDealerSetup(){
  const sel=$('startDealer');sel.innerHTML=data.active.map(id=>`<option value="${esc(id)}">${esc(pname(id))}</option>`).join('');if(!data.active.includes(data.startDealerId))data.startDealerId=data.active[0]||null;if(data.startDealerId)sel.value=data.startDealerId;sel.disabled=!data.active.length;sel.onchange=()=>{data.startDealerId=sel.value;data.board=blankBoard(data.startDealerId);save();renderAll()};
  $('dealerSetupSummary').textContent=data.startDealerId?`Start: ${pname(data.startDealerId)}`:'Automatisch';
 }
+function latestInGame(){
+ return data.rounds.find(r=>r.sessionId===data.sessionId);
+}
 function renderRoundPage(){
- const active=data.started;$('gameSetup').classList.toggle('hidden',active);$('roundPage').classList.toggle('hidden',!active);if(!active)return;
- const three=threePlayerMode(),n1=data.team1.map(pname).join(' + '),n2=side2().map(pname).join(' + ');$('compactNames').textContent=three?data.active.map(pname).join(' · '):`${n1} vs ${n2}`;$('compactScore').textContent=scorePair(data.board);$('compactDealer').textContent=`Geber: ${currentDealer()?pname(currentDealer()):'—'}`;$('roundProfileLabel').textContent=profile().name;
+ const active=data.started;
+ $('gameSetup').classList.toggle('hidden',active);
+ $('roundPage').classList.toggle('hidden',!active);
+ if(!active)return;
+ const rounds=data.rounds.filter(r=>r.sessionId===data.sessionId);
+ const last=rounds[0],p=profile();
+ const names=threePlayerMode()?data.active.map(pname):[data.team1,side2()].map(ids=>ids.map(pname).join(' + '));
+ $('roundNumber').textContent='Runde '+(rounds.filter(r=>!isCorrection(r)).length+1);
+ $('compactDealer').textContent='Geber · '+pname(currentDealer());
+ $('liveScores').innerHTML=names.map((name,i)=>{
+  const bommerl=p.bommerl&&!threePlayerMode()?'<small>Bommerl '+data.board.bommerl[i]+' / '+p.bommerl+'</small>':'';
+  return '<span><span>'+esc(name)+'</span><strong>'+fmt(data.board.points[i])+'</strong>'+bommerl+'</span>';
+ }).join('');
+ $('roundProfileLabel').textContent=(p.scoreMode==='down'?'Ziel 0':'Ziel '+p.limit)+' · Danach gibt '+pname(nextDealer(currentDealer()));
+ $('quickUndo').disabled=!last;
+ $('lastPlay').classList.toggle('hidden',!last);
+ if(last){
+  const winners=last.winner===1?last.team1:last.team2;
+  const detail=isCorrection(last)?correctionText(last,...names):winners.map(pname).join(' + ')+' · '+last.type+' · '+roundPointsText(last);
+  $('lastPlay').textContent='Zuletzt · '+detail;
+ }
  renderRoundControls();
+}
+function renderOutcomeButtons(){
+ const missing=missingInput();
+ $('roleHint').textContent=missing;
+ for(const winner of [1,2]){
+  const btn=$('win'+winner);
+  btn.disabled=data.board.over||!!missing;
+  const name=document.createElement('span'),score=document.createElement('small');
+  name.textContent=winnerText(winner);
+  score.textContent=previewText(preview(winner));
+  btn.replaceChildren(name,score);
+ }
+}
+function renderResult(){
+ const show=latestRoundCanResume();
+ $('resultPanel').classList.toggle('hidden',!show);
+ if(!show)return;
+ const last=latestInGame();
+ const winners=last.threePlayer?last.seriesWinnerIds:last.seriesWinner===1?last.team1:last.team2;
+ $('resultTitle').textContent=winners.map(pname).join(' + ')+(winners.length>1?' gewinnen':' gewinnt');
+ const count=data.rounds.filter(r=>r.sessionId===data.sessionId&&!isCorrection(r)).length;
+ const bombs=profile().bommerl&&!last.threePlayer?' · Bommerl '+data.board.bommerl.join(' : '):'';
+ $('resultDetail').textContent=scorePair(data.board)+bombs+' · '+count+(count===1?' Runde':' Runden');
+ $('rematch').textContent='Revanche mit '+pname(currentDealer())+' als Geber';
+}
+function renderChoices(groupId,selectId,options,selected,onPick){
+ const choose=value=>{onPick(value);renderRoundControls()};
+ const buttons=options.map(({value,label})=>{
+  const b=document.createElement('button');
+  b.type='button';
+  b.className='choiceBtn'+(value===selected?' active':'');
+  b.setAttribute('aria-pressed',String(value===selected));
+  b.textContent=label;
+  b.onclick=()=>choose(value);
+  return b;
+ });
+ $(groupId).replaceChildren(...buttons);
+ if(!selectId)return;
+ const select=$(selectId);
+ select.replaceChildren(...options.map(({value,label})=>new Option(label,value)));
+ select.value=selected;
+ select.disabled=options.length<2;
+ select.onchange=()=>choose(select.value);
 }
 function renderRoundControls(){
  const p=profile(),three=threePlayerMode(p);if(!p.normalPoints.includes(selectedNormal))selectedNormal=p.normalPoints[0]||1;
  if(selectedGame!=='__normal'&&!p.announcements[Number(selectedGame)])selectedGame='__normal';
  const a=selectedAnnouncement(),allowed=a.normal?p.modifiers.map(m=>m.id):a.allowedModifierIds;
  if(selectedModifier!=='base'&&!allowed.includes(selectedModifier))selectedModifier='base';
- const ab=$('announcementButtons');ab.innerHTML='';
- [{value:'__normal',label:'Normal'},...p.announcements.map((x,i)=>({value:String(i),label:`${x.name} · ${fmt(x.points)}`}))].forEach(o=>{const active=selectedGame===o.value,b=document.createElement('button');b.type='button';b.className='choiceBtn'+(active?' active':'');b.textContent=o.label;b.setAttribute('aria-pressed',active?'true':'false');b.onclick=()=>{selectedGame=o.value;selectedModifier='base';renderRoundControls()};ab.appendChild(b)});
- $('normalPointsWrap').classList.toggle('hidden',!a.normal);const np=$('normalPointsButtons');np.innerHTML='';p.normalPoints.forEach(n=>{const active=selectedNormal===n,b=document.createElement('button');b.type='button';b.className='choiceBtn'+(active?' active':'');b.textContent=fmt(n);b.setAttribute('aria-pressed',active?'true':'false');b.onclick=()=>{selectedNormal=n;renderRoundControls()};np.appendChild(b)});
- const mb=$('modifierButtons');mb.innerHTML='';[{id:'base',name:'Normal'},...p.modifiers.filter(m=>allowed.includes(m.id))].forEach(m=>{const active=selectedModifier===m.id,b=document.createElement('button');b.type='button';b.className='choiceBtn'+(active?' active':'');b.textContent=m.name;b.setAttribute('aria-pressed',active?'true':'false');b.onclick=()=>{selectedModifier=m.id;renderRoundControls()};mb.appendChild(b)});
+ const games=[{value:'__normal',label:'Normal'},...p.announcements.map((x,i)=>({value:String(i),label:x.name+' · '+fmt(x.points)}))];
+ const modifiers=[{value:'base',label:'Normal'},...p.modifiers.filter(m=>allowed.includes(m.id)).map(m=>({value:m.id,label:m.name}))];
+ renderChoices('announcementButtons','gameType',games,selectedGame,value=>{selectedGame=value;selectedModifier='base'});
+ renderChoices('modifierButtons','modifierType',modifiers,selectedModifier,value=>{selectedModifier=value});
+ $('mobileModifier').classList.toggle('hidden',!allowed.length);
+ $('normalPointsWrap').classList.toggle('hidden',!a.normal);
+ renderChoices('normalPointsButtons',null,p.normalPoints.map(n=>({value:n,label:fmt(n)})),selectedNormal,n=>{selectedNormal=n});
  const dw=$('threeDeclarerWrap'),db=$('threeDeclarerButtons');dw?.classList.toggle('hidden',!three);if(three&&db){if(!selectedDeclarer||!data.active.includes(selectedDeclarer))selectedDeclarer=nextDealer(currentDealer())||data.active[0]||null;db.innerHTML='';data.active.forEach(id=>{const b=document.createElement('button');b.type='button';b.className='choiceBtn'+(selectedDeclarer===id?' active':'');b.textContent=pname(id);b.onclick=()=>{selectedDeclarer=id;renderRoundControls()};db.appendChild(b)})}
  renderRoundActors(three);
- const fixed=!a.normal&&allowed.length===0,value=roundValue(),mod=modifierLabel(),parts=[a.name,mod!=='Normal'?mod:null,`${fmt(value)} ${Number(value)===1?'Punkt':'Punkte'}`].filter(Boolean);$('fixedNote').classList.toggle('hidden',!fixed);$('roundValue').textContent=fmt(value);$('roundSummary').textContent=parts.join(' · ');
- if(three){$('win1').textContent=`${selectedDeclarer?pname(selectedDeclarer):'Ansager'} gewinnt`;$('win2').textContent=`${selectedDeclarer?pname(selectedDeclarer):'Ansager'} verliert`}else{$('win1').textContent=(data.team1.map(pname).join(' + ')||'Seite 1')+' gewinnt';$('win2').textContent=(side2().map(pname).join(' + ')||'Seite 2')+' gewinnt'}$('win1').disabled=data.board.over;$('win2').disabled=data.board.over;saveRoundDraft();
+ $('modifierWrap').classList.toggle('hidden',!allowed.length);
+ $('roundValue').textContent=fmt(roundValue())+(roundValue()===1?' Punkt':' Punkte');
+ $('roundSummary').textContent=[a.name,selectedModifier==='base'?null:modifierLabel(),$('roundValue').textContent].filter(Boolean).join(' · ');
+ renderOutcomeButtons();
+ saveRoundDraft();
 }
 function renderCorrectionPanel(){
  if(!$('correctionPanel'))return;const active=data.started&&ready()&&!data.board.over,three=threePlayerMode();$('openCorrection').disabled=!active;
@@ -423,8 +612,38 @@ function renderScore(){
  const d=currentDealer(),n=nextDealer(d);$('dealerName').textContent=d?pname(d):'—';$('nextDealer').textContent=n&&data.active.length>1?`Nächster: ${pname(n)}`:'Nächster: —';renderActiveHistory();
 }
 function renderActiveHistory(){
- const rs=data.rounds.filter(r=>r.sessionId===data.sessionId).slice().reverse(),played=rs.filter(r=>!isCorrection(r)).length;$('activeRoundCount').textContent=`${played} ${played===1?'Runde':'Runden'}`;const box=$('activePointHistory');if(!rs.length){box.innerHTML=`<div class="pointStep"><span class="pointScore">${scorePair(blankBoard(data.startDealerId))}</span><span class="pointDesc">Start</span><span></span></div>`;return}const shown=rs.slice(-10),tools=`<div class="historyToolRow"><button class="btn danger pointHistoryClear" id="clearActiveHistory" type="button">Verlauf löschen</button></div>`;box.innerHTML=tools+(rs.length>10?`<div class="small">${rs.length-10} ältere Einträge im Verlauf.</div>`:'')+shown.map(r=>{const corr=isCorrection(r),three=!!r.threePlayer,desc=corr?`Korrektur · ${esc(correctionText(r,data.team1.map(pname).join(' + ')||'Seite 1',side2().map(pname).join(' + ')||'Seite 2'))}`:three?`${esc(r.type)} · ${esc(r.modifier||'Normal')} · ${roundPointsText(r)}`:`${esc(r.type)} · ${esc(r.modifier||'Normal')} · ${roundPointsText(r)}${r.bommerlTo?` · ${bommerlCount(r)>1?'Doppel-Bommerl':'Bommerl'}`:''}`,tag=corr?'±':three?(r.winner===1?'A✓':'A✕'):(r.winner===1?'S1':'S2');return`<div class="pointStep ${corr?'correctionStep':''}"><span class="pointScore">${esc(roundFlow(r))}</span><span class="pointDesc">${desc}${!corr?`<br><span class="pointActors">${esc(roundActorText(r))}</span>`:''}</span><span class="pointWinner">${tag}</span></div>`}).join('');$('clearActiveHistory').onclick=clearCurrentHistory}
-
+ const rows=data.rounds.filter(r=>r.sessionId===data.sessionId);
+ const count=rows.filter(r=>!isCorrection(r)).length;
+ $('activeRoundCount').textContent=count+(count===1?' Runde':' Runden');
+ const box=$('activePointHistory');
+ if(!rows.length){
+  box.innerHTML='<div class="pointStep"><span class="pointScore">'+scorePair(data.board)+'</span><span class="pointDesc">Start</span></div>';
+  return;
+ }
+ const teams=[data.team1,side2()].map(ids=>ids.map(pname).join(' + '));
+ box.innerHTML=rows.slice(0,10).map(r=>{
+  const correction=isCorrection(r);
+  const title=correction?'Korrektur · '+correctionText(r,...teams):(r.winner===1?r.team1:r.team2).map(pname).join(' + ');
+  const info=correction?'':[roundDescription(r),isPlainRoundRecord(r)?'':roundActorText(r)].filter(Boolean).join(' · ');
+  return `<div class="pointStep"><span class="pointScore">${esc(roundFlow(r))}</span>
+   <span class="pointDesc"><strong>${esc(title)}</strong>${info?'<br>'+esc(info):''}</span>
+   <span class="pointWinner">${correction?'±':r.bommerlTo?esc(bommerlCount(r)+' Bommerl'):'✓'}</span></div>`;
+ }).join('');
+ const tools=document.createElement('div');
+ tools.className='historyToolRow';
+ tools.innerHTML='<button class="btn secondary" id="allActiveRounds" type="button">Alle Einträge</button><button class="btn danger pointHistoryClear" id="clearActiveHistory" type="button">Verlauf löschen</button>';
+ box.append(tools);
+ $('allActiveRounds').onclick=()=>openRoundHistory(true);
+ $('clearActiveHistory').onclick=clearCurrentHistory;
+}
+function roundDescription(r){
+ return [r.type,r.modifier&&r.modifier!=='Normal'?r.modifier:null,roundPointsText(r)].filter(Boolean).join(' · ');
+}
+function openRoundHistory(current){
+ $('historySearch').value='';
+ Object.assign(data.ui,{historyProfile:'all',historyPlayer:'all',historyType:'all',historySort:'new',historyView:'rounds',historyCurrent:current});
+ showPage('history');
+}
 function profileChoices(){
  const map=new Map(data.profiles.map(p=>[p.id,p.name]));
  [...data.rounds,...data.series,...data.endedSessions].forEach(x=>{if(x?.profileId&&!map.has(String(x.profileId)))map.set(String(x.profileId),String(x.profileName||'Gelöschtes Regelprofil'))});
@@ -434,16 +653,25 @@ function populateHistoryFilters(){
  const hp=$('historyProfile'),pl=$('historyPlayer'),ty=$('historyType');hp.innerHTML='<option value="all">Alle Regelprofile</option>'+profileChoices().map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');if(data.ui.historyProfile!=='all'&&!profileChoices().some(p=>p.id===data.ui.historyProfile))data.ui.historyProfile='all';hp.value=data.ui.historyProfile;pl.innerHTML='<option value="all">Alle Spieler</option>'+data.players.map(p=>`<option value="${esc(p.id)}">${esc(p.name)}${p.archived?' (archiviert)':''}</option>`).join('');pl.value=data.ui.historyPlayer;const types=[...new Set(data.rounds.map(r=>r.type))].sort((a,b)=>String(a).localeCompare(String(b),'de'));ty.innerHTML='<option value="all">Alle Ansagen</option>'+types.map(t=>`<option value="${esc(t)}">${esc(t)}</option>`).join('');ty.value=data.ui.historyType;$('historySort').value=data.ui.historySort;$('historyView').value=data.ui.historyView;$('historyCurrent').checked=!!data.ui.historyCurrent;
 }
 function matchesProfile(x,id){if(id==='all')return true;return String(x.profileId||'')===String(id)||(!x.profileId&&data.profiles.find(p=>p.id===id)?.name===x.profileName)}
-function filteredHistory(){let rs=data.rounds.filter(r=>matchesProfile(r,data.ui.historyProfile));if(data.ui.historyPlayer!=='all')rs=rs.filter(r=>r.team1.includes(data.ui.historyPlayer)||r.team2.includes(data.ui.historyPlayer));if(data.ui.historyType!=='all')rs=rs.filter(r=>r.type===data.ui.historyType);if(data.ui.historyCurrent)rs=data.started?rs.filter(r=>r.sessionId===data.sessionId):[];return rs.sort((a,b)=>(data.ui.historySort==='old'?1:-1)*(new Date(a.at)-new Date(b.at)))}
-function roundCard(r,compact=false,removable=false){const n1=r.team1.map(pname).join(' + '),n2=r.team2.map(pname).join(' + '),d=new Date(r.at).toLocaleString('de-AT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}),corr=isCorrection(r),three=!!r.threePlayer;let ev=corr?correctionText(r,n1,n2):bommerlEventText(r,n1,n2);if(three&&r.seriesWinnerIds?.length)ev+=(ev?' · ':'')+`Partie gewonnen: ${r.seriesWinnerIds.map(pname).join(' + ')}`;else if(r.seriesWinner)ev+=(ev?' · ':'')+`Partie gewonnen: ${r.seriesWinner===1?n1:n2}`;const meta=corr?`Leiter-Korrektur · ${d}`:`${r.dealerId?`Geber: ${esc(pname(r.dealerId))} · `:''}${esc(r.type)} · ${esc(r.modifier||'Normal')} · ${roundPointsText(r)} · ${d}`;const top=three&&!corr?`<span class="${r.winner===1?'roundWin':''}">${esc(pname(r.declarerId||r.resultPlayerId||r.team1[0]))}${isPlainRoundRecord(r)?'':' (Ansager)'}</span><span>vs.</span><span class="${r.winner===2?'roundWin':''}">${esc(r.team2.map(pname).join(' + '))}</span>`:`<span class="${r.winner===1?'roundWin':''}">${esc(n1)}</span><span>vs.</span><span class="${r.winner===2?'roundWin':''}">${esc(n2)}</span>`;return`<div class="match ${corr?'correctionStep':''}" data-round-id="${esc(r.id)}"><div class="matchTop">${top}</div><div class="scoreChange"><strong>${esc(roundFlow(r))}</strong></div><div class="meta">${meta}</div>${!corr?`<div class="roundActorsMeta">${esc(roundActorText(r))}</div>`:''}${compact?'':`<div class="pill">${esc(r.profileName||'Regelprofil')}</div>`}${ev?`<div class="event">${esc(ev)}</div>`:''}${removable?`<div class="roundDeleteWrap"><button class="btn danger" data-round-delete="${esc(r.id)}" type="button">Runde löschen</button></div>`:''}</div>`}
+function filteredHistory(){
+ const words=$('historySearch').value.toLocaleLowerCase('de-AT').split(/\s+/).filter(Boolean);
+ let rs=data.rounds.filter(r=>matchesProfile(r,data.ui.historyProfile));
+ if(words.length)rs=rs.filter(r=>{
+  const text=[r.type,r.modifier,r.profileName,...r.team1.map(pname),...r.team2.map(pname)].join(' ').toLocaleLowerCase('de-AT');
+  return words.every(word=>text.includes(word));
+ });
+ if(data.ui.historyPlayer!=='all')rs=rs.filter(r=>r.team1.includes(data.ui.historyPlayer)||r.team2.includes(data.ui.historyPlayer));if(data.ui.historyType!=='all')rs=rs.filter(r=>r.type===data.ui.historyType);if(data.ui.historyCurrent)rs=data.started?rs.filter(r=>r.sessionId===data.sessionId):[];return rs.sort((a,b)=>(data.ui.historySort==='old'?1:-1)*(new Date(a.at)-new Date(b.at)))}
+function roundCard(r,compact=false,removable=false){const n1=r.team1.map(pname).join(' + '),n2=r.team2.map(pname).join(' + '),d=new Date(r.at).toLocaleString('de-AT',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}),corr=isCorrection(r),three=!!r.threePlayer;let ev=corr?correctionText(r,n1,n2):bommerlEventText(r,n1,n2);if(three&&r.seriesWinnerIds?.length)ev+=(ev?' · ':'')+`Partie gewonnen: ${r.seriesWinnerIds.map(pname).join(' + ')}`;else if(r.seriesWinner)ev+=(ev?' · ':'')+`Partie gewonnen: ${r.seriesWinner===1?n1:n2}`;const meta=corr?`Punktekorrektur · ${d}`:`${r.dealerId?`Geber: ${esc(pname(r.dealerId))} · `:''}${esc(roundDescription(r))} · ${d}`;const top=three&&!corr?`<span class="${r.winner===1?'roundWin':''}">${esc(pname(r.declarerId||r.resultPlayerId||r.team1[0]))}${isPlainRoundRecord(r)?'':' (Ansager)'}</span><span>vs.</span><span class="${r.winner===2?'roundWin':''}">${esc(r.team2.map(pname).join(' + '))}</span>`:`<span class="${r.winner===1?'roundWin':''}">${esc(n1)}</span><span>vs.</span><span class="${r.winner===2?'roundWin':''}">${esc(n2)}</span>`;return`<div class="match ${corr?'correctionStep':''}" data-round-id="${esc(r.id)}"><div class="matchTop">${top}</div><div class="scoreChange"><strong>${esc(roundFlow(r))}</strong></div><div class="meta">${meta}</div>${!corr?`<div class="roundActorsMeta">${esc(roundActorText(r))}</div>`:''}${compact?'':`<div class="pill">${esc(r.profileName||'Regelprofil')}</div>`}${ev?`<div class="event">${esc(ev)}</div>`:''}${removable?`<div class="roundDeleteWrap"><button class="btn danger" data-round-delete="${esc(r.id)}" type="button">Runde löschen</button></div>`:''}</div>`}
 
 function clearCurrentHistory(){if(!data.started)return;const sid=String(data.sessionId||''),count=data.rounds.filter(r=>String(r.sessionId)===sid).length;if(!count)return;if(!confirm('Punkteverlauf dieses Spiels löschen? Punktestand, Bommerl und Geber werden auf den Start zurückgesetzt.'))return;removeSessionRecords(sid);data.board=blankBoard(data.startDealerId);save();renderAll();showPage('score')}
 function deleteSessionHistory(sessionId){const sid=String(sessionId),sessionRounds=data.rounds.filter(r=>String(r.sessionId||r.id)===sid);if(!sessionRounds.length)return;const active=data.started&&String(data.sessionId)===sid,first=sessionRounds[sessionRounds.length-1]||sessionRounds[0],n1=(first.team1||[]).map(pname).join(' + '),n2=(first.team2||[]).map(pname).join(' + '),msg=active?'Diese komplette History des laufenden Spiels löschen? Der Spielstand wird auf den Start zurückgesetzt.':`Partie ${n1||'Seite 1'} vs. ${n2||'Seite 2'} wirklich aus dem Verlauf löschen? Auch die zugehörige Statistik wird entfernt.`;if(!confirm(msg))return;removeSessionRecords(sid);if(active)data.board=blankBoard(data.startDealerId);save();renderAll();showPage(active?'score':'history')}
 function deleteSingleRound(roundId){const round=data.rounds.find(r=>String(r.id)===String(roundId));if(!round)return;const sid=String(round.sessionId||round.id),active=data.started&&String(data.sessionId)===sid,paused=(data.pausedGames||[]).some(g=>String(g.sessionId)===sid);if(paused)return alert('Diese Partie ist pausiert. Setze sie fort oder verwirf sie komplett, bevor du einzelne Runden löschst.');if(active){const latest=data.rounds.find(r=>String(r.sessionId)===sid);if(!latest||String(latest.id)!==String(round.id))return alert('Bei einem laufenden Spiel kannst du nur die letzte Runde einzeln löschen. Für ältere Runden lösche den aktuellen Verlauf komplett.');if(!confirm('Letzte Runde wirklich aus der History löschen und den Spielstand zurücksetzen?'))return;data.rounds=data.rounds.filter(r=>String(r.id)!==String(round.id));data.series=data.series.filter(s=>String(s.sessionId)!==sid);data.endedSessions=data.endedSessions.filter(s=>String(s.sessionId)!==sid);data.board=clone(round.beforeBoard||blankBoard(data.startDealerId));data.board.over=false;save();renderAll();showPage('score');return}const hadResult=data.series.some(s=>String(s.sessionId)===sid)||data.endedSessions.some(s=>String(s.sessionId)===sid),extra=hadResult?' Das gespeicherte Partieresultat wird ebenfalls entfernt, damit die Statistik nicht widersprüchlich wird.':'';if(!confirm('Diese Runde wirklich löschen?'+extra))return;data.rounds=data.rounds.filter(r=>String(r.id)!==String(round.id));if(hadResult){data.series=data.series.filter(s=>String(s.sessionId)!==sid);data.endedSessions=data.endedSessions.filter(s=>String(s.sessionId)!==sid)}save();renderAll();showPage('history')}
 function bindHistoryActions(root=$('history')){$$('[data-session-undo]',root).forEach(b=>b.onclick=e=>{e.preventDefault();e.stopPropagation();undoRound()});$$('[data-resume-game]',root).forEach(b=>b.onclick=e=>{e.preventDefault();e.stopPropagation();resumePausedGame(b.dataset.resumeGame)});$$('[data-session-delete]',root).forEach(b=>b.onclick=e=>{e.preventDefault();e.stopPropagation();deleteSessionHistory(b.dataset.sessionDelete)});$$('[data-round-delete]',root).forEach(b=>b.onclick=()=>deleteSingleRound(b.dataset.roundDelete))}
 function renderHistory(){
- populateHistoryFilters();$('historyFilterCard').classList.toggle('hidden',!data.ui.historyFilters);$('historyFilterToggle').textContent=data.ui.historyFilters?'Filter schließen':'Filter';const active=[];if(data.ui.historyProfile!=='all')active.push('Profil');if(data.ui.historyPlayer!=='all')active.push('Spieler');if(data.ui.historyType!=='all')active.push('Ansage');if(data.ui.historyCurrent)active.push('aktuelles Spiel');$('historyFilterState').textContent=active.length?active.join(' · '):'Alle Einträge';
- const rows=filteredHistory(),box=$('history');if(!rows.length){box.innerHTML='<div class="card emptyState"><div class="small">Keine Einträge für diese Filter.</div></div>';return}if(data.ui.historyView==='rounds'){box.innerHTML=rows.map(r=>roundCard(r,false,true)).join('');bindHistoryActions(box);return}
+ renderResult();
+ renderRoundReceipt();
+ populateHistoryFilters();$('historyFilterCard').classList.toggle('hidden',!data.ui.historyFilters);$('historyFilterToggle').textContent=data.ui.historyFilters?'Filter schließen':'Filter';const active=[];if($('historySearch').value.trim())active.push('Suche');if(data.ui.historyProfile!=='all')active.push('Profil');if(data.ui.historyPlayer!=='all')active.push('Spieler');if(data.ui.historyType!=='all')active.push('Ansage');if(data.ui.historyCurrent)active.push('aktuelles Spiel');$('historyFilterState').textContent=active.length?active.join(' · '):'Alle Einträge';
+ const rows=filteredHistory(),box=$('history');if(!rows.length){box.innerHTML='<div class="card emptyState"><div class="small">'+(data.rounds.length?'Keine passenden Einträge.':'Deine erste Runde erscheint hier, sobald du sie einträgst.')+'</div></div>';return}if(data.ui.historyView==='rounds'){box.innerHTML=rows.map(r=>roundCard(r,false,true)).join('');bindHistoryActions(box);return}
  const groups=new Map();rows.forEach(r=>{const k=r.sessionId||r.id;if(!groups.has(k))groups.set(k,[]);groups.get(k).push(r)});
  let entries=[...groups.entries()].map(([id,rs])=>({id,rs,stamp:Math.max(...rs.map(r=>+new Date(r.at)||0))}));entries.sort((a,b)=>(data.ui.historySort==='old'?1:-1)*(a.stamp-b.stamp));
  box.innerHTML=entries.map(({id,rs})=>{const sorted=rs.slice().sort((a,b)=>new Date(a.at)-new Date(b.at)),first=sorted[0],last=sorted.at(-1),three=!!first.threePlayer,n1=first.team1.map(pname).join(' + '),n2=first.team2.map(pname).join(' + '),when=new Date(first.at).toLocaleString('de-AT',{day:'2-digit',month:'2-digit',year:'2-digit',hour:'2-digit',minute:'2-digit'}),status=roundStatusForSession(id),played=sorted.filter(r=>!isCorrection(r)).length,corrections=sorted.length-played,counts=`${played} ${played===1?'Runde':'Runden'}${corrections?` · ${corrections} Korrektur${corrections===1?'':'en'}`:''}`;let result=status.label;if(status.type==='win')result=`Gewonnen: ${status.winner===1?n1:n2}`;if(status.type==='win3')result=`Gewonnen: ${(status.winnerPlayerIds||[]).map(pname).join(' + ')||'—'}`;const board=(data.pausedGames||[]).find(x=>String(x.sessionId)===String(id))?.board||data.endedSessions.find(x=>x.sessionId===id)?.board||last.afterBoard,bombs=!three&&board?.bommerl?.length===2?`${board.bommerl[0]} : ${board.bommerl[1]} Bommerl`:'',paused=(data.pausedGames||[]).find(x=>String(x.sessionId)===String(id)),resume=paused?`<button class="btn good" data-resume-game="${esc(paused.id)}" type="button">Fortsetzen</button>`:'',undo=latestRoundCanResume(id)?`<button class="btn secondary" data-session-undo="${esc(id)}" type="button">Letzte Runde zurück</button>`:'',title=three?(first.players||[...new Set([...first.team1,...first.team2])]).map(pname).join(' · '):`${n1} vs. ${n2}`;return`<details class="seriesGroup" ${id===data.sessionId&&data.started?'open':''}><summary><div><strong>${esc(title)}</strong><span>${esc(first.profileName||'Regelprofil')} · ${when} · ${counts}</span></div><div class="seriesResult ${status.type==='manual'?'manual':''}">${esc(result)}${bombs?`<small>${esc(bombs)}</small>`:''}</div></summary><div class="seriesRounds"><div class="historyToolRow">${resume}${undo}<button class="btn danger" data-session-delete="${esc(id)}" type="button">Partie löschen</button></div>${sorted.map(r=>roundCard(r,true)).join('')}</div></details>`}).join('');bindHistoryActions(box);
@@ -520,7 +748,7 @@ function importBackupFile(file){const reader=new FileReader();reader.onload=()=>
 function csvCell(v){return`"${String(v??'').replaceAll('"','""')}"`}
 function roleCsvPoints(r,role){const outcome=window.AnnouncementStats.roleOutcome(r,role);return outcome.known?(outcome.signedPoints>0?'+':'')+fmt(outcome.signedPoints):''}
 function exportCsv(){const header=['Datum','Regelprofil','Seite 1','Seite 2','Geber','Ansage','Wertung','Punkte','Gewinner','Vorher','Erreicht','Danach','Bommerl','Partiesieg','Ansager','Gefleckt von','Doppelfleck von','Halbiert von','Regelwert','Persönlicher Gewinnabzug 3er','Herkunft','Statistikstatus','Ansager Bilanz','Flecker Bilanz','Doppelflecker Bilanz','Halbierer Bilanz'];const rows=[...window.StatRecords.rows(data.rounds,data.statisticAdjustments,true),...data.rounds.filter(isCorrection)].sort((a,b)=>new Date(a.at)-new Date(b.at)).map(r=>{const n1=r.team1.map(pname).join(' + '),n2=r.team2.map(pname).join(' + '),corr=isCorrection(r);return[r.at,r.profileName,n1,n2,r.dealerId?pname(r.dealerId):'',r.type,corr?correctionText(r,n1,n2):r.modifier,corr?r.points:roundPoints(r),corr?'':(r.winner===1?n1:r.winner===2?n2:''),scorePair(r.beforeBoard),scorePair(r.reachedBoard||r.afterBoard),scorePair(r.afterBoard),r.bommerlTo?(bommerlCount(r)>1?`${r.bommerlTo} x${bommerlCount(r)}`:r.bommerlTo):'',r.seriesWinner||'',corr?'':(r.declarerId?pname(r.declarerId):''),corr?'':(r.fleckerId?pname(r.fleckerId):''),corr?'':(r.doubleFleckerId?pname(r.doubleFleckerId):''),corr?'':(r.halverId?pname(r.halverId):''),corr?'':r.points,corr?'':individualScoreText(r),r.statsManual?'Manuell ergänzt':r.statsEditState==='edited'?'Statistik korrigiert':'Gespielte Runde',corr?'Punktekorrektur':r.statsEditState==='excluded'?'Ausgeschlossen':'In Auswertung',...['declarations','flecks','doubleFlecks','halves'].map(role=>corr?'':roleCsvPoints(r,role))]});downloadText(`schnapsen-verlauf-${new Date().toISOString().slice(0,10)}.csv`,'\uFEFF'+[header,...rows].map(row=>row.map(csvCell).join(';')).join('\n'),'text/csv;charset=utf-8')}
-function toast(text){let t=document.createElement('div');t.textContent=text;t.style.cssText='position:fixed;left:50%;bottom:95px;transform:translateX(-50%);z-index:120;background:#111;color:#fff;border:1px solid rgba(255,255,255,.36);border-radius:999px;padding:8px 12px;font:700 12px system-ui;box-shadow:0 12px 30px rgba(0,0,0,.45)';document.body.appendChild(t);setTimeout(()=>t.remove(),1600)}
+function toast(text){let t=document.createElement('div');t.textContent=text;t.style.cssText='position:fixed;left:50%;bottom:95px;pointer-events:none;transform:translateX(-50%);z-index:120;background:#111;color:#fff;border:1px solid rgba(255,255,255,.36);border-radius:999px;padding:8px 12px;font:700 12px system-ui;box-shadow:0 12px 30px rgba(0,0,0,.45)';document.body.appendChild(t);setTimeout(()=>t.remove(),1600)}
 
 function showPage(page){data.ui.page=page;save();renderNavigation();window.scrollTo({top:0,behavior:'smooth'})}
 function renderNavigation(){if(!['game','score','history','stats','more'].includes(data.ui.page))data.ui.page='game';const page=data.ui.page;$$('.page').forEach(p=>p.classList.add('hidden'));$('page-'+page)?.classList.remove('hidden');$$('[data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===page));if(page==='more')renderMore();if(page==='stats')renderStats();if(page==='history')renderHistory();if(page==='score')renderScore();renderRoundReceipt()}
@@ -528,19 +756,33 @@ function renderMore(){$$('[data-more]').forEach(b=>b.classList.toggle('active',b
 function renderRuleTabs(){$$('[data-rules]').forEach(b=>b.classList.toggle('active',b.dataset.rules===data.ui.rulesTab));$$('[data-rules-pane]').forEach(p=>p.classList.toggle('hidden',p.dataset.rulesPane!==data.ui.rulesTab));renderRuleEditor()}
 function openGameMenu(){$('gameActions').classList.remove('hidden');document.body.classList.add('bodyNoScroll');renderGameMenu()}
 function closeGameMenu(){$('gameActions').classList.add('hidden');document.body.classList.remove('bodyNoScroll');closeCorrectionPanel()}
-function renderGameMenu(){$('editGameSetup').disabled=!data.started;$('undoRound').disabled=!data.started||!data.rounds[0]||data.rounds[0].sessionId!==data.sessionId;$('openCorrection').disabled=!data.started||data.board.over;$('pauseGame').disabled=!data.started||data.board.over;$('newSeries').disabled=!data.started;$('endGame').disabled=!data.started||data.board.over;renderCorrectionPanel()}
+function renderGameMenu(){$('editGameSetup').disabled=!data.started;$('undoRound').disabled=!data.started||!latestInGame();$('openCorrection').disabled=!data.started||data.board.over;$('pauseGame').disabled=!data.started||data.board.over;$('newSeries').disabled=!data.started;$('endGame').disabled=!data.started||data.board.over;renderCorrectionPanel()}
 
 function renderAll(){normalizeData(data);renderProfiles();renderSetup();renderPausedGames();renderRoundPage();renderScore();renderHistory();renderStats();renderPlayers();if(!ruleDraft)loadRuleDraft(data.ui.ruleProfileId||data.activeProfileId);else renderRuleEditor();renderNavigation();renderGameMenu();renderRoundReceipt()}
 
 function bind(){
+ $('fillGuests').onclick=fillGuests;
+ $('shuffleTeams').onclick=shuffleTeams;
+ $('clearSelection').onclick=()=>{data.active=[];data.team1=[];refreshLineup()};
+ $('confirmRound').onchange=e=>{data.ui.confirmRound=e.target.checked;save()};
+ $('quickUndo').onclick=$('resultUndo').onclick=undoRound;
+ $('changeTeams').onclick=()=>showPage('game');
+ $('rematch').onclick=()=>{
+  if(!latestRoundCanResume())return;
+  startGame(currentDealer());
+ };
  document.addEventListener('click',e=>{if(e.target.closest?.('#announcementButtons button,#normalPointsButtons button,#modifierButtons button,#threeDeclarerButtons button'))roundInputRevision++},true);
- document.addEventListener('change',e=>{if(['roundDeclarer','roundFlecker','roundDoubleFlecker','roundHalver'].includes(e.target.id))roundInputRevision++},true);
- $('receiptToHistory').onclick=()=>{Object.assign(data.ui,{historyProfile:'all',historyPlayer:'all',historyType:'all',historySort:'new',historyView:'rounds',historyCurrent:false});showPage('history')};
-
- $('quickProfile').onchange=e=>{if(data.started){e.target.value=data.activeProfileId;return}if(ruleDirty&&!confirm('Ungespeicherte Regeländerungen verwerfen?')){e.target.value=data.activeProfileId;return}data.activeProfileId=e.target.value;data.active=[];data.team1=[];data.startDealerId=null;data.board=blankBoard();selectedGame='__normal';selectedModifier='base';selectedNormal=profile().normalPoints[0]||1;selectedDeclarer=null;selectedFlecker=null;selectedDoubleFlecker=null;selectedHalver=null;data.roundDraft=null;save();ruleDraft=null;renderAll()};
- $('goRules').onclick=()=>{data.ui.more='rules';data.ui.rulesTab='profile';showPage('more')};$('startGame').onclick=startGame;$('compactToScore').onclick=()=>showPage('score');$('scoreToGame').onclick=()=>showPage('game');$('scoreToHistory').onclick=()=>showPage('history');$('win1').onclick=()=>addRound(1);$('win2').onclick=()=>addRound(2);$$('.gameMenuOpen').forEach(b=>b.onclick=openGameMenu);$('closeGameMenu').onclick=closeGameMenu;$('gameActions').onclick=e=>{if(e.target===$('gameActions'))closeGameMenu()};$('editGameSetup').onclick=editSetup;$('undoRound').onclick=()=>{closeGameMenu();undoRound()};$('openCorrection').onclick=openCorrectionPanel;$('closeCorrection').onclick=closeCorrectionPanel;$$('[data-correct-side]').forEach(b=>b.onclick=()=>applyCorrection(b.dataset.correctSide,b.dataset.correctDelta));$$('[data-correct-custom]').forEach(b=>b.onclick=()=>customCorrection(b.dataset.correctCustom,b.dataset.correctDir));$('pauseGame').onclick=pauseGame;$('newSeries').onclick=newSeries;$('endGame').onclick=endGame;
+ document.addEventListener('change',e=>{if(['gameType','modifierType','roundDeclarer','roundFlecker','roundDoubleFlecker','roundHalver'].includes(e.target.id))roundInputRevision++},true);
+ $('receiptToHistory').onclick=()=>openRoundHistory(data.started);
+ $('historySearch').oninput=()=>{renderHistory();renderRoundReceipt()};
+ $('quickProfile').onchange=e=>{if(data.started){e.target.value=data.activeProfileId;return}if(ruleDirty&&!confirm('Ungespeicherte Regeländerungen verwerfen?')){e.target.value=data.activeProfileId;return}data.activeProfileId=e.target.value;
+ data.active=data.active.slice(0,profile().players);
+ data.team1=profile().players===2&&data.active.length===2?[data.active[0]]:[];
+ if(!data.active.includes(data.startDealerId))data.startDealerId=data.active[0]||null;
+ data.board=blankBoard();selectedGame='__normal';selectedModifier='base';selectedNormal=profile().normalPoints[0]||1;selectedDeclarer=null;selectedFlecker=null;selectedDoubleFlecker=null;selectedHalver=null;data.roundDraft=null;save();ruleDraft=null;renderAll()};
+ $('goRules').onclick=()=>{data.ui.more='rules';data.ui.rulesTab='profile';if(!ruleDirty)loadRuleDraft(profile().id);showPage('more')};$('startGame').onclick=()=>startGame();$('compactToScore').onclick=()=>showPage('score');$('scoreToGame').onclick=()=>showPage('game');$('scoreToHistory').onclick=()=>showPage('history');$('win1').onclick=()=>addRound(1);$('win2').onclick=()=>addRound(2);$$('.gameMenuOpen').forEach(b=>b.onclick=openGameMenu);$('closeGameMenu').onclick=closeGameMenu;$('gameActions').onclick=e=>{if(e.target===$('gameActions'))closeGameMenu()};$('editGameSetup').onclick=editSetup;$('undoRound').onclick=()=>{closeGameMenu();undoRound()};$('openCorrection').onclick=openCorrectionPanel;$('closeCorrection').onclick=closeCorrectionPanel;$$('[data-correct-side]').forEach(b=>b.onclick=()=>applyCorrection(b.dataset.correctSide,b.dataset.correctDelta));$$('[data-correct-custom]').forEach(b=>b.onclick=()=>customCorrection(b.dataset.correctCustom,b.dataset.correctDir));$('pauseGame').onclick=pauseGame;$('newSeries').onclick=newSeries;$('endGame').onclick=endGame;
  $$('[data-page]').forEach(b=>b.onclick=()=>showPage(b.dataset.page));$$('[data-more]').forEach(b=>b.onclick=()=>{data.ui.more=b.dataset.more;save();renderMore();window.scrollTo({top:0,behavior:'smooth'})});$$('[data-stats]').forEach(b=>b.onclick=()=>{data.ui.statsTab=b.dataset.stats;save();renderStats()});$$('[data-rules]').forEach(b=>b.onclick=()=>{syncRuleBasics();data.ui.rulesTab=b.dataset.rules;save();renderRuleTabs()});
- $('historyFilterToggle').onclick=()=>{data.ui.historyFilters=!data.ui.historyFilters;save();renderHistory()};['historyProfile','historyPlayer','historyType','historySort','historyView'].forEach(id=>$(id).onchange=e=>{data.ui[id]=e.target.value;save();renderHistory()});$('historyCurrent').onchange=e=>{data.ui.historyCurrent=e.target.checked;save();renderHistory()};$('clearHistoryFilters').onclick=()=>{Object.assign(data.ui,{historyProfile:'all',historyPlayer:'all',historyType:'all',historySort:'new',historyView:'games',historyCurrent:false});save();renderHistory()};
+ $('historyFilterToggle').onclick=()=>{data.ui.historyFilters=!data.ui.historyFilters;save();renderHistory()};['historyProfile','historyPlayer','historyType','historySort','historyView'].forEach(id=>$(id).onchange=e=>{data.ui[id]=e.target.value;save();renderHistory()});$('historyCurrent').onchange=e=>{data.ui.historyCurrent=e.target.checked;save();renderHistory()};$('clearHistoryFilters').onclick=()=>{$('historySearch').value='';Object.assign(data.ui,{historyProfile:'all',historyPlayer:'all',historyType:'all',historySort:'new',historyView:'games',historyCurrent:false});save();renderHistory()};
  $('statsFilterToggle').onclick=()=>{data.ui.statsFilters=!data.ui.statsFilters;save();renderStats()};['statsProfile','statsPeriod','statsSort','statsScope'].forEach(id=>$(id).onchange=e=>{data.ui[id]=e.target.value;save();renderStats()});
  $('addPlayer').onclick=()=>addPlayerFrom('newPlayer');$('newPlayer').onkeydown=e=>{if(e.key==='Enter')$('addPlayer').click()};$('setupAddPlayer').onclick=()=>addPlayerFrom('setupNewPlayer');$('setupNewPlayer').onkeydown=e=>{if(e.key==='Enter')$('setupAddPlayer').click()};
  $('profileSelect').onchange=e=>{if(ruleDirty&&!confirm('Ungespeicherte Änderungen verwerfen?')){e.target.value=ruleDraft.id;return}loadRuleDraft(e.target.value)};['rName','rPlayers','rTeamSize','rLimit','rBommerl','rNormalPoints'].forEach(id=>$(id).oninput=()=>{syncRuleBasics();markDirty()});$('rScoreMode').onchange=()=>{syncRuleBasics();$('rLimitLabel').textContent=ruleDraft.scoreMode==='down'?'Startpunkte':'Punkteziel';markDirty()};$('saveProfile').onclick=saveProfile;$('newProfile').onclick=newProfile;$('duplicateProfile').onclick=duplicateProfile;$('deleteProfile').onclick=deleteProfile;$('addModifier').onclick=()=>{syncRuleBasics();ruleDraft.modifiers.push({id:'m_'+uid(),name:'Neue Wertung',operation:'multiply',value:2,rounding:'none'});markDirty();renderRuleEditor()};$('addAnnouncement').onclick=()=>{syncRuleBasics();ruleDraft.announcements.push({name:'Neue Ansage',points:1,allowedModifierIds:ruleDraft.modifiers.map(m=>m.id)});markDirty();renderRuleEditor()};

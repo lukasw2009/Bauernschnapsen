@@ -19,7 +19,7 @@
 <body>
 <div class="app">
   <header class="appHeader">
-    <div class="brand"><span class="brandMark" aria-hidden="true">♠</span><div><span class="brandEyebrow">DEIN DIGITALER SPIELZETTEL</span><h1>Bauernschnapsen<span class="brandDot">.</span></h1><div class="sub" id="subtitle">Punkte · Bommerl · Statistik</div></div></div>
+    <div class="brand"><img src="icon.svg" width="42" height="42" alt=""><h1>Bauernschnapsen</h1></div>
     <span id="offlineBadge" class="offlineBadge hidden">Offline</span>
   </header>
 
@@ -28,35 +28,45 @@
   <main>
     <section id="page-game" class="page">
       <div id="gameSetup">
-        <div class="welcomeCard">
-          <div class="welcomeCopy"><div class="eyebrow"><span></span> ZEIT FÜR EINE PARTIE</div><h2>Gute Karten.<br>Klare Punkte.</h2><p>Ihr spielt. Wir zählen mit.</p><div class="welcomeFoot"><span>2–4 Spieler</span><i aria-hidden="true"></i><span>Auch offline</span></div></div>
-          <div class="playingCards" aria-hidden="true"><div class="playingCard cardBack"></div><div class="playingCard cardFront"><span class="cardCorner">A<br>♠</span><span class="cardSpade">♠</span><span class="cardCorner bottom">A<br>♠</span></div></div>
-        </div>
-        <div class="card compactCard">
-          <div class="rulebar">
-            <div><span class="label">Regelprofil</span><select id="quickProfile"></select></div>
-            <button class="btn secondary smallBtn" id="goRules" type="button">Regeln</button>
+        <div class="setupIntro">
+          <div class="tableArt">
+            <div class="eyebrow">SPIELZETTEL</div>
+            <h2>Neue<br>Partie</h2>
           </div>
-        </div>
-
+          <div class="card compactCard">
+            <div class="rulebar">
+              <div><label class="label" for="quickProfile">Regelprofil</label><select id="quickProfile"></select></div>
+              <button class="btn secondary smallBtn" id="goRules" type="button">Regeln</button>
+            </div>
+            <div id="profileSizes" role="group" aria-label="Spieleranzahl"></div>
+            <div class="profileMeta" id="subtitle"></div>
+          </div>
         <div id="pausedGamesCard" class="card pausedCard hidden">
           <div class="cardTitleRow"><div><h2>Pausierte Partien</h2><div class="sectionHint" id="pausedGamesHint"></div></div></div>
           <div id="pausedGames" class="pausedList"></div>
         </div>
 
+        </div>
         <div class="card setupCard">
-          <div class="setupHeading"><div><span class="eyebrow">NEUE PARTIE</span><h2>Wer ist dabei?</h2></div><span class="setupCount" id="setupCount" aria-live="polite">0 / 4</span></div>
-          <div class="sectionHint" id="setupHint">Spieler wählen und Seite 1 festlegen.</div>
-          <div class="setupStep"><span>01</span><strong>Mitspieler auswählen</strong></div>
+          <div class="setupHeading"><h2>Wer spielt mit?</h2><span class="setupCount" id="setupCount" aria-live="polite"></span></div>
+          <div class="sectionHint" id="setupHint"></div>
           <div class="setupAdd">
-            <input id="setupNewPlayer" maxlength="20" placeholder="Spielername" autocomplete="off">
-            <button class="btn secondary" id="setupAddPlayer" type="button">Hinzufügen</button>
+            <input id="setupNewPlayer" maxlength="20" placeholder="Name eingeben" enterkeyhint="done" autocomplete="off">
+            <button class="btn secondary" id="setupAddPlayer" type="button">+ Hinzufügen</button>
           </div>
           <div id="activePlayers" class="grid" role="group" aria-label="Spieler in der Partie"></div>
-          <div id="activeHint" class="small hintLine"></div>
+          <div class="setupTools">
+            <span id="activeHint" class="small" role="status"></span>
+            <button type="button" class="linkAction" id="fillGuests">Mit Gästen auffüllen</button>
+            <button type="button" class="linkAction" id="clearSelection">Auswahl leeren</button>
+          </div>
 
           <div class="field" id="teamPickField">
-            <div class="setupStep"><span>02</span><strong>Teams einteilen</strong></div>
+            <div class="setupTools"><h3>Teams</h3>
+              <button type="button" class="linkAction" id="shuffleTeams">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h3c6 0 6 12 12 12h3m-3-3 3 3-3 3M3 18h3q2 0 4-3m4-6q2-3 4-3h3m-3-3 3 3-3 3"/></svg>Auslosen
+              </button>
+            </div>
             <span class="label" id="teamPickLabel">Spieler für Seite 1</span>
             <div id="teamPicker" class="grid" role="group" aria-labelledby="teamPickLabel"></div>
           </div>
@@ -74,21 +84,30 @@
             </div>
           </details>
 
+          <label class="checkLine"><input type="checkbox" id="confirmRound">Vor dem Eintragen nachfragen</label>
           <button id="startGame" class="btn good startBtn" type="button">Spiel starten</button>
         </div>
       </div>
 
       <div id="roundPage" class="hidden">
-        <div id="compactGameBar" class="compactGameBar">
-          <button id="compactToScore" class="compactScore" type="button"><span id="compactNames">Spielstand</span><strong id="compactScore" aria-live="polite">– : –</strong></button>
-          <div class="compactSide"><span id="compactDealer">Geber: –</span><button class="iconBtn gameMenuOpen" type="button" aria-label="Spielaktionen">•••</button></div>
+        <div class="livePanel">
+          <div id="compactGameBar" class="compactGameBar">
+            <div class="gameTop"><span id="roundNumber"></span><span id="compactDealer"></span><button class="iconBtn gameMenuOpen" type="button" aria-label="Spielaktionen">•••</button></div>
+            <button id="compactToScore" type="button" aria-label="Zum detaillierten Spielstand">
+              <span id="liveScores" aria-live="polite"></span>
+            </button>
+            <div class="gameBottom"><span id="roundProfileLabel"></span><button id="quickUndo" type="button">↶ Rückgängig</button></div>
+          </div>
+          <div id="lastPlay" class="small" role="status"></div>
         </div>
-
         <div class="card roundCard">
-          <div class="cardTitleRow"><div><span class="eyebrow">PUNKTE FESTHALTEN</span><h2>Runde eintragen</h2><div class="small" id="roundProfileLabel"></div></div><span class="roundMark" aria-hidden="true">♠</span></div>
-          <span class="label">Ansage / Spiel</span>
+          <div class="cardTitleRow"><h2>Runde eintragen</h2><span id="roundSummary" class="small" aria-live="polite"></span></div>
+          <div class="mobileChoices">
+            <label>Spielart<select id="gameType"></select></label>
+            <label id="mobileModifier">Wertung<select id="modifierType"></select></label>
+          </div>
+          <span class="label desktopLabel">Spielart</span>
           <div id="announcementButtons" class="choiceGrid"></div>
-          <select id="gameType" class="hidden" aria-hidden="true"></select>
 
           <div id="normalPointsWrap" class="field">
             <span class="label">Normales Spiel zählt</span>
@@ -98,8 +117,6 @@
           <div id="modifierWrap" class="field">
             <span class="label">Wertung</span>
             <div id="modifierButtons" class="hScroll compactChoices"></div>
-            <div class="small actorHint">Neue Runden starten mit normaler Wertung.</div>
-            <div id="fixedNote" class="small hidden hintLine">Nur Grundwertung erlaubt.</div>
           </div>
 
           <div id="threeDeclarerWrap" class="field hidden">
@@ -130,8 +147,11 @@
             </div>
           </div>
 
-          <div class="valueBox"><span>Regelwert dieser Runde<small>Gewertet wird höchstens bis zum Ziel</small></span><div class="valueNumber"><strong id="roundValue" aria-live="polite">1</strong><small>PUNKTE</small></div></div>
-          <div id="roundSummary" class="roundSummary small" aria-live="polite"></div>
+          <div class="setupTools winnerHeading">
+            <h3>Wer gewinnt?</h3>
+            <span id="roundValue" aria-live="polite"></span>
+          </div>
+          <div id="roleHint" class="small" role="status"></div>
           <div class="winnerGrid">
             <button class="btn good" id="win1" type="button">Seite 1 gewinnt</button>
             <button class="btn good" id="win2" type="button">Seite 2 gewinnt</button>
@@ -167,7 +187,18 @@
     </section>
 
     <section id="page-history" class="page hidden">
+      <section id="resultPanel" class="card hidden" aria-labelledby="resultTitle">
+        <div class="eyebrow">PARTIE BEENDET</div>
+        <h2 id="resultTitle"></h2>
+        <p id="resultDetail"></p>
+        <div class="resultActions">
+          <button type="button" class="btn good" id="rematch">Revanche</button>
+          <button type="button" class="btn secondary" id="changeTeams">Zur Aufstellung</button>
+          <button type="button" class="linkAction" id="resultUndo">Letzte Runde zurück</button>
+        </div>
+      </section>
       <div class="pageToolbar"><div><strong>Verlauf</strong><span id="historyFilterState">Alle Einträge</span></div><button id="historyFilterToggle" class="btn secondary toolbarBtn" type="button">Filter</button></div>
+      <input id="historySearch" type="search" placeholder="Spieler, Ansage oder Profil suchen" aria-label="Verlauf durchsuchen" autocomplete="off">
       <div id="historyFilterCard" class="card hidden">
         <div class="filterGrid">
           <div class="field"><span class="label">Regelprofil</span><select id="historyProfile"></select></div>
@@ -269,7 +300,7 @@
     <div class="actionList">
       <button id="editGameSetup" class="actionBtn" type="button"><span>↩️</span><span><strong>Setup ändern</strong><small>Spieler, Teams oder Geber ändern</small></span></button>
       <button id="undoRound" class="actionBtn" type="button"><span>↶</span><span><strong>Letzte Runde zurück</strong><small>Letzten Eintrag rückgängig machen</small></span></button>
-      <button id="openCorrection" class="actionBtn" type="button"><span>±</span><span><strong>Leiter-Korrektur</strong><small>Punktestand manuell um +2, -2 oder frei ändern</small></span></button>
+      <button id="openCorrection" class="actionBtn" type="button"><span>±</span><span><strong>Punktekorrektur</strong><small>Punktestand manuell um +2, -2 oder frei ändern</small></span></button>
       <div id="correctionPanel" class="correctionPanel hidden">
         <div class="correctionHead"><div><strong>Punkte korrigieren</strong><small>Wird im Verlauf gespeichert.</small></div><button id="closeCorrection" class="iconBtn" type="button" aria-label="Korrektur schließen">×</button></div>
         <div class="correctionGrid">
@@ -326,6 +357,7 @@
 <script src="stat-records.js"></script>
 <script src="announcement-stats.js"></script>
 <script src="stats-editor.js"></script>
+<script src="scoring.js"></script>
 <script src="app.js"></script>
 <script src="redesign.js"></script>
 <script src="accessibility.js"></script>
