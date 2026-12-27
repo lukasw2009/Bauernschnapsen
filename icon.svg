@@ -1,8 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <title>Bauernschnapsen</title>
-  <rect width="512" height="512" fill="#f6f4ed"/>
-  <rect x="70" y="70" width="372" height="372" rx="100" fill="none" stroke="#bb8a39" stroke-width="3"/>
-  <rect x="82" y="82" width="348" height="348" rx="89" fill="none" stroke="#bb8a39" stroke-opacity=".22" stroke-width="2"/>
-  <path d="M256 128c-32 43-113 87-113 147 0 42 33 68 66 62 20-3 34-14 43-30-3 27-12 51-36 68h80c-24-17-33-41-36-68 9 16 23 27 43 30 33 6 66-20 66-62 0-60-81-104-113-147Z" fill="#123c32"/>
-  <path d="m256 394 9 9-9 9-9-9Z" fill="#bb8a39"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+ <rect width="128" height="128" rx="26" fill="#ffcf24"/>
+ <g fill="#19171a">
+  <path d="M64 34C51 49 24 61 24 81c0 20 24 28 36 11-2 10-7 15-15 19h38c-8-4-13-9-15-19 12 17 36 9 36-11 0-20-27-32-40-47Z"/>
+  <path d="M46 35 33 14l19 8L61 5l11 15 18-11-8 24-19-4Z"/>
+ </g>
+ <path fill="#ffcf24" d="M64 86C46 73 49 62 57 62q5 0 7 6 2-6 7-6c8 0 11 11-7 24Z"/>
 </svg>

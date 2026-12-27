@@ -6,7 +6,9 @@
   const announcements=document.getElementById('announcementButtons');
   function decoratePlayers(root){
     root.querySelectorAll('.playerBtn').forEach(button=>{
-      const initial=button.textContent.trim().slice(0,2).toLocaleUpperCase('de-AT');
+      const name=button.textContent.trim();
+      const parts=name.split(/\s+/);
+      const initial=(parts.length>1 ? parts[0][0]+parts.at(-1)[0] : name.slice(0,2)).toLocaleUpperCase('de-AT');
       if(button.dataset.initial!==initial)button.dataset.initial=initial;
     });
   }
@@ -30,4 +32,22 @@
   const announcementObserver=new MutationObserver(decorateAnnouncements);
   announcementObserver.observe(announcements,{childList:true});
   updateSetup();decorateAnnouncements();
+})();
+
+/* Die Darstellung ist unabhängig von Spielständen und Backups. */
+(function () {
+  const root = document.documentElement;
+  const theme = document.getElementById('theme');
+  const syncTheme = () => {
+    const night = root.hasAttribute('data-night');
+    theme.setAttribute('aria-pressed', String(night));
+    theme.title = night ? 'Zum Tagmodus' : 'Zum Nachtmodus';
+    document.querySelector('meta[name=theme-color]').content = night ? '#19191e' : '#f5efdf';
+  };
+  syncTheme();
+  theme.addEventListener('click', () => {
+    const night = root.toggleAttribute('data-night');
+    syncTheme();
+    try { localStorage.setItem('bs-night', night ? '1' : '0'); } catch {}
+  });
 })();

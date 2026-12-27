@@ -3,15 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <meta name="theme-color" content="#123c32">
+  <meta name="theme-color" content="#f5efdf">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Bauernschnapsen">
   <meta name="description" content="Dein digitaler Spielzettel für Bauernschnapsen: Punkte, Bommerl, Geber und Statistik. Auch offline.">
   <title>Bauernschnapsen · Dein Spielzettel</title>
+  <link rel="preload" href="fonts/anton.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
+  <script>
+    try { if (localStorage.getItem('bs-night') === '1') document.documentElement.dataset.night = ''; } catch {}
+  </script>
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="redesign.css">
   <link rel="stylesheet" href="stats-editor.css">
+  <link rel="stylesheet" href="royal.css">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" sizes="180x180">
@@ -21,6 +27,10 @@
   <header class="appHeader">
     <div class="brand"><img src="icon.svg" width="42" height="42" alt=""><h1>Bauernschnapsen</h1></div>
     <span id="offlineBadge" class="offlineBadge hidden">Offline</span>
+    <button id="theme" type="button" aria-label="Nachtmodus" aria-pressed="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.9 14.5A9.2 9.2 0 0 1 9.6 3.1a9.2 9.2 0 1 0 11.3 11.4Z"/><path d="M17 3v6m-3-3h6"/></svg>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
+    </button>
   </header>
 
   <div id="roundSaveError" class="roundSaveError hidden" role="alert">Runde nicht gespeichert. Deine Eingabe und der bisherige Spielstand bleiben erhalten. Prüfe den Browserspeicher und versuche es erneut.</div>
@@ -30,13 +40,25 @@
       <div id="gameSetup">
         <div class="setupIntro">
           <div class="tableArt">
-            <div class="eyebrow">SPIELZETTEL</div>
-            <h2>Neue<br>Partie</h2>
+            <svg class="sparks" viewBox="0 0 600 300" aria-hidden="true">
+              <defs>
+                <path id="glint" d="M0-18Q2-2 14 0Q2 2 0 18Q-2 2-14 0Q-2-2 0-18Z"/>
+              </defs>
+              <use href="#glint" x="262" y="46"/><use href="#glint" x="312" y="91"/>
+              <use href="#glint" x="21" y="232"/><use href="#glint" x="575" y="86"/>
+              <path d="m329 40 14 28 7-16 21 24-22-47-6 18Z"/>
+              <path d="M39 88 10 76l9 15-12 1 28 10-9-14Z"/>
+            </svg>
+            <div class="headline">
+              <div class="suits" aria-hidden="true">♠ <i>♥</i> ♣ <i>♦</i></div>
+              <h2>Neue<br><span>Partie</span></h2>
+            </div>
+            <img class="king" src="koenig.webp" fetchpriority="high" width="800" height="800" alt="">
           </div>
           <div class="card compactCard">
             <div class="rulebar">
               <div><label class="label" for="quickProfile">Regelprofil</label><select id="quickProfile"></select></div>
-              <button class="btn secondary smallBtn" id="goRules" type="button">Regeln</button>
+              <button class="btn secondary smallBtn" id="goRules" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5q5-2 9 1 4-3 9-1v14q-5-2-9 1-4-3-9-1ZM12 6v14"/></svg>Regeln</button>
             </div>
             <div id="profileSizes" role="group" aria-label="Spieleranzahl"></div>
             <div class="profileMeta" id="subtitle"></div>
@@ -48,7 +70,7 @@
 
         </div>
         <div class="card setupCard">
-          <div class="setupHeading"><h2>Wer spielt mit?</h2><span class="setupCount" id="setupCount" aria-live="polite"></span></div>
+          <div class="setupHeading"><h2><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="7" r="4"/><path d="M2 21v-2a7 6 0 0 1 14 0v2ZM16 4q6 3 0 7m2 3q5 1 4 7h-3"/></svg>Wer spielt mit?</h2><span class="setupCount" id="setupCount" aria-live="polite"></span></div>
           <div class="sectionHint" id="setupHint"></div>
           <div class="setupAdd">
             <input id="setupNewPlayer" maxlength="20" placeholder="Name eingeben" enterkeyhint="done" autocomplete="off">
@@ -101,7 +123,7 @@
           <div id="lastPlay" class="small" role="status"></div>
         </div>
         <div class="card roundCard">
-          <div class="cardTitleRow"><h2>Runde eintragen</h2><span id="roundSummary" class="small" aria-live="polite"></span></div>
+          <div class="cardTitleRow"><h2><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 5H4v16h16v-9M9 15l1-4 9-9 3 3-9 9Z"/></svg>Runde eintragen</h2><span id="roundSummary" class="small" aria-live="polite"></span></div>
           <div class="mobileChoices">
             <label>Spielart<select id="gameType"></select></label>
             <label id="mobileModifier">Wertung<select id="modifierType"></select></label>
@@ -161,7 +183,7 @@
     </section>
 
     <section id="page-score" class="page hidden">
-      <div id="scoreEmpty" class="card emptyState"><div class="emptyIcon">♠</div><h2>Kein aktives Spiel</h2><div class="small">Starte eine Partie, setze eine pausierte fort oder sieh dir den Verlauf an.</div><div class="emptyActions"><button id="scoreToGame" class="btn good" type="button">Zum Spiel</button><button id="scoreToHistory" class="btn secondary" type="button">Zum Verlauf</button></div></div>
+      <div id="scoreEmpty" class="card emptyState"><img class="emptyKing" width="148" height="148" src="koenig.webp" alt=""><h2>Kein aktives Spiel</h2><div class="small">Starte eine Partie, setze eine pausierte fort oder sieh dir den Verlauf an.</div><div class="emptyActions"><button id="scoreToGame" class="btn good" type="button">Zum Spiel</button><button id="scoreToHistory" class="btn secondary" type="button">Zum Verlauf</button></div></div>
       <div id="scoreActive" class="hidden">
         <div class="card scoreCard">
           <div class="setupSummary"><div><span class="activeBadge" id="activeStatusBadge">AKTIVES SPIEL</span><br><strong id="activeProfileName"></strong></div><button class="iconBtn gameMenuOpen" type="button" aria-label="Spielaktionen">•••</button></div>
@@ -188,7 +210,7 @@
 
     <section id="page-history" class="page hidden">
       <section id="resultPanel" class="card hidden" aria-labelledby="resultTitle">
-        <div class="eyebrow">PARTIE BEENDET</div>
+        <img class="resultKing" src="koenig.webp" alt=""><div class="eyebrow">PARTIE BEENDET</div>
         <h2 id="resultTitle"></h2>
         <p id="resultDetail"></p>
         <div class="resultActions">
@@ -214,11 +236,11 @@
     </section>
 
     <section id="page-stats" class="page hidden">
+      <div class="statsTitle"><h2 class="sectionName">Statistik</h2><div id="statsEditor"></div></div>
       <div class="statsHead">
         <div id="statsTabs" class="subNav"><button data-stats="overview">Übersicht</button><button data-stats="players">Spieler</button><button data-stats="teams">Teams</button><button data-stats="types">Ansagen</button></div>
         <button id="statsFilterToggle" class="btn secondary toolbarBtn" type="button">Filter</button>
       </div>
-      <div id="statsEditor"></div>
       <div id="statsFilterCard" class="card hidden">
         <div class="filterGrid">
           <div class="field"><span class="label">Regelprofil</span><select id="statsProfile"></select></div>
@@ -243,6 +265,7 @@
     </section>
 
     <section id="page-more" class="page hidden">
+      <h2 class="sectionName">Mehr</h2>
       <div id="moreTabs" class="subNav card subNavCard"><button data-more="players">Spieler</button><button data-more="rules">Regeln</button><button data-more="data">Daten</button></div>
 
       <div id="more-players" data-more-pane="players">
@@ -298,9 +321,9 @@
 <div id="gameActions" class="sheetOverlay hidden" role="dialog" aria-modal="true" aria-label="Spielaktionen">
   <div class="sheet"><div class="sheetHead"><div><strong>Spielaktionen</strong><span>Alles rund um deine Partie</span></div><button id="closeGameMenu" class="iconBtn" type="button" aria-label="Spielaktionen schließen">×</button></div>
     <div class="actionList">
-      <button id="editGameSetup" class="actionBtn" type="button"><span>↩️</span><span><strong>Setup ändern</strong><small>Spieler, Teams oder Geber ändern</small></span></button>
-      <button id="undoRound" class="actionBtn" type="button"><span>↶</span><span><strong>Letzte Runde zurück</strong><small>Letzten Eintrag rückgängig machen</small></span></button>
-      <button id="openCorrection" class="actionBtn" type="button"><span>±</span><span><strong>Punktekorrektur</strong><small>Punktestand manuell um +2, -2 oder frei ändern</small></span></button>
+      <button id="editGameSetup" class="actionBtn" type="button"><span aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 20l5-1L21 7l-4-4L5 15Zm10-14 4 4"/></svg></span><span><strong>Setup ändern</strong><small>Spieler, Teams oder Geber ändern</small></span></button>
+      <button id="undoRound" class="actionBtn" type="button"><span aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 11h10a6 6 0 0 1 0 12h-2M9 5l-6 6 6 6"/></svg></span><span><strong>Letzte Runde zurück</strong><small>Letzten Eintrag rückgängig machen</small></span></button>
+      <button id="openCorrection" class="actionBtn" type="button"><span aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3v12M6 9h12M6 20h12"/></svg></span><span><strong>Punktekorrektur</strong><small>Punktestand manuell um +2, -2 oder frei ändern</small></span></button>
       <div id="correctionPanel" class="correctionPanel hidden">
         <div class="correctionHead"><div><strong>Punkte korrigieren</strong><small>Wird im Verlauf gespeichert.</small></div><button id="closeCorrection" class="iconBtn" type="button" aria-label="Korrektur schließen">×</button></div>
         <div class="correctionGrid">
@@ -345,9 +368,9 @@
           <button class="btn secondary hidden" data-correct-custom="3" data-correct-dir="-1" type="button">S3 -</button>
         </div>
       </div>
-      <button id="pauseGame" class="actionBtn" type="button"><span>Ⅱ</span><span><strong>Partie pausieren</strong><small>Später fortsetzen oder andere Partie starten</small></span></button>
-      <button id="newSeries" class="actionBtn" type="button"><span>＋</span><span><strong>Neue Partie</strong><small>Mit denselben Spielern neu beginnen</small></span></button>
-      <button id="endGame" class="actionBtn dangerAction" type="button"><span>■</span><span><strong>Spiel beenden</strong><small>Vorzeitig und ohne Sieger beenden</small></span></button>
+      <button id="pauseGame" class="actionBtn" type="button"><span aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5v14m8-14v14"/></svg></span><span><strong>Partie pausieren</strong><small>Später fortsetzen oder andere Partie starten</small></span></button>
+      <button id="newSeries" class="actionBtn" type="button"><span aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></svg></span><span><strong>Neue Partie</strong><small>Mit denselben Spielern neu beginnen</small></span></button>
+      <button id="endGame" class="actionBtn dangerAction" type="button"><span aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 5h14v14H5Z"/></svg></span><span><strong>Spiel beenden</strong><small>Vorzeitig und ohne Sieger beenden</small></span></button>
     </div>
   </div>
 </div>
