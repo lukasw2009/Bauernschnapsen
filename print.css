@@ -1,0 +1,157 @@
+/* Bedrucktes Papier. Die kleinen Druckmuster kacheln lokal, auch offline. */
+:root{
+ --paper:url("print/paper.webp") 0 0/172px 172px;
+ --card-shade:#b6844110;
+ --stroke:#ffcf24cf;
+ --pattern:.7;
+ --base:#f3e8d1;
+ --board:#201e22;
+}
+:root[data-night]{
+ --pattern:.84;
+ --base:#17171e;
+ --stroke:#3d5abe;
+ --card-shade:#ffffff08;
+}
+body{
+ background:var(--paper),linear-gradient(to bottom,#ffffff09,transparent 380px),var(--base);
+ isolation:isolate;position:relative;
+}
+body::before{
+ content:"";display:block;position:absolute;inset:0;min-height:100vh;pointer-events:none;z-index:-1;
+ background:url("print/suits.svg") center 4px/132px 132px repeat;opacity:var(--pattern);
+}
+.brand h1{text-shadow:1px 1.7px var(--yellow)}
+[data-night] .brand h1{text-shadow:1.6px 2px var(--blue)}
+/* Papierkanten und der gelbe Strich unter den Haupttiteln. */
+.card:not(.scoreCard,#resultPanel),.seriesGroup,.featureDialog,.sheet,
+dialog:is(.playerStatsDialog,.statsEditorDialog),.subNav,.match,.updateToast{
+ background:var(--paper),linear-gradient(116deg,var(--card-shade),transparent 25% 80%,var(--card-shade)),var(--panel);
+}
+.setupHeading h2,.roundCard .cardTitleRow h2,.winnerHeading h3,.sectionName,
+.pageToolbar>div>strong,.pointHistoryTitle>span:first-child,.featureHeading h2,
+#page-stats [data-stats-pane]>.card>h2:first-child,#page-more .card>h2:first-child{
+ position:relative;isolation:isolate;width:fit-content;max-width:100%;
+}
+:is(.setupHeading h2,.roundCard .cardTitleRow h2,.winnerHeading h3,.sectionName,
+.pageToolbar>div>strong,.pointHistoryTitle>span:first-child,.featureHeading h2,
+#page-stats [data-stats-pane]>.card>h2:first-child,#page-more .card>h2:first-child)::before{
+ content:"";position:absolute;z-index:-1;pointer-events:none;inset:auto -4px -2px -4px;
+ height:.42em;transform:rotate(-1.5deg);background:var(--paper),var(--stroke);
+ clip-path:polygon(0 11%,12% 21%,8% 12%,85% 4%,78% 12%,100% 1%,98% 34%,100% 39%,96% 62%,99% 78%,82% 76%,93% 87%,4% 91%,11% 80%,0 87%,2% 55%,0 46%,3% 30%);
+}
+#page-game :is(.setupHeading h2,.roundCard .cardTitleRow h2)::before{left:1.15em}
+.setupHeading h2 svg,.roundCard h2 svg{transform:rotate(-6deg)}
+.card:not(.scoreCard,#resultPanel),.seriesGroup{
+ box-shadow:inset 0 2px #fff3,inset 0 -3px #5025100f,4px 5px var(--black-ink),5px 8px 0 #42201317;
+}
+/* Titel und Siegerbild */
+.tableArt{
+ background:var(--paper),radial-gradient(ellipse at 68% 84%,#fff5b4ab 0%,transparent 62%),
+ repeating-conic-gradient(from 6deg at 75% 73%,#ffe25b 0deg 10deg,#ffc324 10deg 21deg);
+}
+.tableArt::before{
+ background:radial-gradient(#98261095 1.15px,transparent 1.5px) 0 0 / 5px 5px;
+ mask-image:linear-gradient(26deg,#000 6%,transparent 47%,transparent 70%,#000);
+}
+.king{filter:drop-shadow(-.8cqw .47cqw 0 #fff6db) drop-shadow(-.4cqw .4cqw 0 #19171a)}
+.headline h2{filter:drop-shadow(.8cqw .95cqw 0 var(--black-ink)) drop-shadow(.75cqw .65cqw 0 #ed5533)}
+.tableArt::after,#resultPanel::after{
+ content:"";position:absolute;inset:0;pointer-events:none;background:var(--paper);
+ box-shadow:inset 0 0 0 3px #fff8cc47;
+}
+#resultPanel{
+ background:var(--paper),repeating-conic-gradient(from 15deg at 89% 31%,#ffe266 0 8deg,var(--yellow) 8deg 20deg)
+}
+#resultPanel::after{z-index:-1}
+#resultTitle{text-shadow:1.5px 1.5px var(--cream)}
+/* Bedruckte Tasten und auslaufendes Punktraster */
+#profileSizes button[aria-pressed=true],.playerBtn:is(.active,.team1),.choiceBtn.active,
+.nav .tab.active,.subNav button.active,.btn.startBtn:enabled,#liveReplay,#dealerModes [aria-pressed=true],
+#playFrames,#makePoster,.winnerGrid :is(#win1,#win2),.teamBox,.teamBox:last-child,
+.fourStats .miniStat:nth-child(n),.balancePreview,.roundReceipt,#drawDealer,#editBalances,
+#frameScores>div,#bestPlays>button{
+ background-image:url("print/paper.webp"),url("print/raster.svg"),linear-gradient(162deg,#ffffff38,transparent 44%);
+ background-size:172px 172px,auto clamp(67px,110%,116px),100% 100%;
+ background-position:left top,right bottom,center;
+ background-repeat:repeat,no-repeat,no-repeat;
+}
+.btn.good:not(#win1,#win2,.startBtn),.setupAdd #setupAddPlayer,#rematch{
+ background-image:url("print/paper.webp"),repeating-linear-gradient(124deg,transparent 0 4px,#14114421 4px 6px);
+}
+:is(.btn.secondary,.choiceBtn,.playerBtn):not(.active,.team1,:disabled,#drawDealer,#liveReplay,#editBalances,[aria-pressed=true]),
+#theme,#profileSizes button[aria-pressed=false]{
+ background-image:url("print/paper.webp"),linear-gradient(176deg,#ffffff0d,transparent 75%,#5f371a09 75%);
+}
+.setupCount,#roundValue,.activeBadge,.announcementLeaderBadge{
+ box-shadow:2px 2px 0 var(--black-ink);background-image:url("print/paper.webp")
+}
+#lastRoundReceipt,.fourStats>.miniStat{position:relative;isolation:isolate;overflow:hidden}
+.fourStats>.miniStat::after{
+ position:absolute;z-index:-1;pointer-events:none;right:4px;bottom:-6px;
+ content:"♠︎";font:68px/.96 Georgia,serif;color:#19171a38;transform:rotate(12deg);
+}
+.fourStats>.miniStat:nth-child(2)::after{content:"♥︎";transform:rotate(-14deg)}
+.fourStats>.miniStat:nth-child(3)::after{content:"♣︎";transform:rotate(-14deg)}
+.fourStats>.miniStat:nth-child(4)::after{content:"♦︎";right:10px}
+#lastRoundReceipt::after{
+ content:"";position:absolute;pointer-events:none;inset:0;z-index:-1;
+ background:repeating-linear-gradient(123deg,var(--ink) 0 4px,transparent 4px 8px) left top/100% 5px no-repeat;
+}
+#activePointHistory .pointStep+.pointStep,.seriesGroup .match+.match{border-top-style:dashed}
+/* Spieltisch und bedruckte Punktefelder */
+#compactGameBar,.scoreCard,.replayStage,.drawTable{
+ background:var(--paper),radial-gradient(ellipse at 50% 50%,#51415a44,transparent 90%),
+ repeating-linear-gradient(135deg,#fff1 0 .7px,transparent .7px 5px),var(--board);
+}
+#roundNumber{
+ color:#19171a;padding:3px 9px;transform:rotate(-3deg);
+ background:var(--paper),var(--yellow);
+ clip-path:polygon(0 8%,25% 0,95% 3%,100% 15%,96% 50%,100% 90%,5% 100%,0 88%,4% 52%);
+}
+#liveScores>span:nth-child(n),:is(#scoreboardTwo,#scoreboardThree) .scoreTeam:nth-child(n){
+ background-image:url("print/paper.webp"),url("print/raster.svg"),linear-gradient(138deg,#fff4,transparent 55%);
+ background-size:172px 172px,auto min(100%,117px),100% 100%;background-position:left top,right bottom,center;background-repeat:repeat,no-repeat,no-repeat;
+ isolation:isolate;box-shadow:inset 0 2px 0 #fff6,inset 0 -3px 0 #20142822;
+}
+#liveScores>span::before,#scoreboardTwo .scoreTeam::before,#scoreboardThree .scoreTeam::before{
+ position:absolute;z-index:-1;right:1%;bottom:-9px;color:#19171a32;font:78px/1 Georgia,serif;transform:rotate(-12deg);
+}
+#scoreboardThree .scoreTeam:first-child::before{content:"♠︎"}
+#liveScores>span:nth-child(2)::before,#scoreboardTwo .scoreTeam:last-child::before,
+#scoreboardThree .scoreTeam:nth-child(2)::before{content:"♥︎";right:-3%;transform:rotate(12deg)}
+#scoreboardThree .scoreTeam:nth-child(3)::before{content:"♦︎"}
+#liveScores strong,.scoreCard .scoreNum,#frameScores strong,.fourStats .miniStat strong{text-shadow:1.6px 2px #fff9}
+/* In der Mitte Platz für den Aufdruck lassen, auch bei mehrzeiligen Teamnamen. */
+#liveScores{position:relative;--gutter:clamp(11px,3vw,18px)}
+#liveScores>span:first-child:nth-last-child(2)>span{padding-right:var(--gutter)}
+#liveScores>span:nth-child(2):last-child>span{padding-left:var(--gutter)}
+#scoreboardTwo .scoreTeam,#scoreboardThree .scoreTeam{display:flex;flex-direction:column}
+.scoreCard .scoreNames{flex:1;align-items:flex-start;overflow-wrap:anywhere}
+#scoreboardTwo .scoreTeam:first-child .scoreNames{padding-right:clamp(4px,1.8vw,10px)}
+#scoreboardTwo .scoreTeam:last-child .scoreNames{padding-left:clamp(4px,1.8vw,10px)}
+#liveScores:has(>span:nth-child(2):last-child)::after,#scoreboardTwo .versus::after{
+ content:"";position:absolute;pointer-events:none;left:50%;top:50%;
+ width:clamp(32px,9vw,46px);aspect-ratio:1;transform:translate(-50%,-50%) rotate(-7deg);background:url("print/burst.svg") center/contain no-repeat;
+}
+#scoreboardTwo .versus{font-size:0;position:relative;z-index:1}
+#drawCards button:not(:disabled){
+ background:var(--paper),url("print/back.svg") center/100% 100% no-repeat,#14369c;
+ box-shadow:2px 3px #0f0d15;
+}
+#drawCards button:not(:disabled)::before{content:none}
+#drawCards button:disabled{background-image:url("print/paper.webp")}
+@media(max-width:899px){
+ .nav{background:var(--paper),repeating-linear-gradient(125deg,#fff1 0 1px,transparent 1px 6px),var(--black-ink)}
+}
+@media(min-width:900px){
+ body::before{background-size:166px}
+}
+@media(max-width:365px){
+ #liveScores>span::before,#scoreboardThree .scoreTeam::before{font-size:58px}
+ #roundNumber{font-size:15px}
+}
+@media(forced-colors:active){
+ #liveScores:has(>span:nth-child(2):last-child)::after,#scoreboardTwo .versus::after{display:none}
+ #scoreboardTwo .versus{font-size:18px}
+}
