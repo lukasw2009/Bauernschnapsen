@@ -1,0 +1,79 @@
+/* Ziehen, Replay und Ergebniskarten */
+#drawDealer,.btn.replayBtn,#finalPoster{display:flex;align-items:center;justify-content:center;gap:8px}
+#drawDealer{margin-top:16px;background:var(--mark)}
+#drawDealer svg{width:26px;height:24px;stroke:var(--black-ink);stroke-width:2;fill:var(--cream)}
+#drawDealer svg rect:first-child{fill:var(--red)}
+#drawDealer svg path{fill:var(--black-ink)}
+#drawDealer+#dealerSetup{margin-top:10px}
+.replayBtn:before{content:'';border-block:7px solid transparent;border-left:11px solid currentColor}
+#liveReplay{margin:0 0 21px;background:var(--yellow);color:var(--black-ink);font-size:15px}
+.resultExtras,.posterActions,.replayControls,.featureHeading,#bestPlays,#frameScores,#drawCards{display:flex;gap:10px;align-items:center}
+.resultExtras{flex-wrap:wrap;margin:15px 0 12px}
+.resultExtras .btn{flex:1}
+#finalPoster:before{content:'♠';font:22px/1 Georgia,serif}
+@media(min-width:560px){.resultExtras{margin-right:165px}}
+#victoryRain{position:fixed;inset:0;pointer-events:none;z-index:90;width:100%;height:100%}
+html:has(.featureDialog[open]){overflow:hidden}
+.featureDialog{
+ width:min(510px,calc(100% - 24px));max-width:none;max-height:92vh;max-height:92dvh;
+ margin:auto;padding:17px 19px 21px 16px;box-sizing:border-box;
+ color:var(--ink);background:var(--panel);border:var(--edge);border-radius:var(--radius);
+ box-shadow:5px 6px var(--black-ink);overscroll-behavior:contain;overflow:auto;
+}
+.featureDialog::backdrop{background:#121116bb;backdrop-filter:blur(4px)}
+.featureHeading{justify-content:space-between;margin-bottom:16px}
+.featureHeading h2{margin:0}
+.featureHeading button{font-size:25px;line-height:1}
+.replayStage,.drawTable{
+ background:radial-gradient(#ffffff15 .9px,transparent 1.2px) 0 0/7px 7px,#201e22;
+ color:var(--cream);padding:13px;border-radius:14px;border:var(--edge);
+}
+#drawCards{justify-content:center;gap:6px;margin:12px auto}
+#drawCards button{
+ width:23%;max-width:95px;min-width:0;aspect-ratio: .64;flex:none;
+ border-radius:8px;border:3px solid var(--cream);box-shadow:2px 3px 0 black;
+ background:repeating-linear-gradient(45deg,transparent 0 6px,#fff4 6px 7px),
+ repeating-linear-gradient(-45deg,#274ddd 0 6px,#fff5 6px 7px),#244bde;
+ font-weight:900;color:var(--black-ink);font-size:14px;overflow-wrap:anywhere;padding:4px;
+}
+#drawCards button:not(:disabled):before{content:'♠';font:32px/1.1 Georgia,serif;color:var(--cream);text-shadow:2px 2px var(--black-ink)}
+#drawCards button:disabled{background:var(--cream);color:var(--black-ink);opacity:.72}
+#drawCards .picked:disabled{background:var(--yellow);opacity:1;transform:rotate(5deg) translateY(-8px);border-color:var(--yellow)}
+#drawCards .picked:before{content:'♠';display:block;font:26px/1.2 Georgia,serif}
+#drawStatus{text-align:center;font-size:16px;overflow-wrap:anywhere;font-weight:800;margin:20px auto 4px}
+#useDealer{margin-top:16px}
+#frameLabel{text-align:center;color:var(--yellow);font:400 21px/1.2 var(--display);text-transform:uppercase;letter-spacing:.03em}
+#frameScores{align-items:stretch;margin-top:12px;gap:6px}
+#frameScores>div{flex:1;display:grid;align-content:space-between;padding:8px 4px;min-width:0;border-radius:9px;color:var(--black-ink);text-align:center;overflow-wrap:anywhere}
+#frameScores span{font-size:13px;font-weight:850}
+#frameScores strong{font:400 37px/1.16 var(--display)}
+#trend{display:block;width:100%;margin-top:6px}
+#frameSlider{width:100%;display:block;min-height:36px;margin:0;padding:0;accent-color:var(--yellow);cursor:pointer;border:none;background:none;box-shadow:none}
+.replayControls{justify-content:center;gap:10px}
+.replayControls button{font:800 27px/1 DM,sans-serif;background:var(--cream);color:var(--black-ink);border:0;border-radius:10px;height:44px;width:48px}
+.replayControls button:disabled{opacity:.5}
+#playFrames{width:auto;flex:1;color:var(--black-ink);font-size:15px;background:var(--yellow)}
+#frameInfo,#bestPlays>button{display:grid;gap:4px;overflow-wrap:anywhere}
+#frameInfo{margin:13px 0;min-height:55px;align-content:start}
+#frameInfo span{color:var(--muted);font-size:13px}
+#bestPlays{align-items:stretch;flex-wrap:wrap;gap:9px;margin-bottom:16px}
+#bestPlays>button{text-align:left;font:500 13px/1.35 DM,sans-serif;cursor:pointer;grid-template-rows:auto 1fr auto;flex:1 1 124px;padding:10px;border:var(--edge);border-radius:10px;align-content:start;background:#b4d2ff;color:var(--black-ink);font-size:13px}
+#bestPlays>button+button{background:#ff9687}
+#bestPlays button:active{transform:translateY(2px)}
+#bestPlays strong{font-size:13px;font-weight:900}
+#posterPreview{max-width:100%;width:100%;max-height:57vh;max-height:57dvh;object-fit:contain}
+#posterStatus{margin:6px 0 12px;font-size:12px}
+.posterActions{flex-wrap:wrap}
+.posterActions .btn{flex:1 1 90px;white-space:nowrap;padding-inline:8px}
+@media(max-width:365px){
+ .featureDialog{padding:12px 14px 16px 10px}
+ .featureHeading h2{font-size:23px}
+ #drawCards button{font-size:12px}
+ .replayStage,.drawTable{padding:8px}
+}
+@media(prefers-reduced-motion:no-preference){
+ .featureDialog[open]{animation:showHand .22s ease-out}
+ #drawCards button:disabled{animation:turnOver .4s ease-out}
+ @keyframes turnOver{from{transform:perspective(400px) rotateY(-90deg)}}
+ @keyframes showHand{from{opacity:0;transform:translateY(12px)}}
+}

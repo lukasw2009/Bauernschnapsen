@@ -18,6 +18,7 @@
   <link rel="stylesheet" href="redesign.css">
   <link rel="stylesheet" href="stats-editor.css">
   <link rel="stylesheet" href="royal.css">
+  <link rel="stylesheet" href="highlights.css">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" sizes="180x180">
@@ -97,6 +98,10 @@
             <div class="teamBox"><div class="teamTitle">Seite 2</div><div id="team2Names" class="teamNames">—</div></div>
           </div>
 
+          <button type="button" class="btn secondary hidden" id="drawDealer">
+            <svg viewBox="0 0 32 28" aria-hidden="true"><rect x="4" y="5" width="14" height="20" rx="2" transform="rotate(-16 11 15)"/><rect x="13" y="3" width="14" height="21" rx="2" transform="rotate(13 20 14)"/><path d="m21 9 2 5-4 4-2-5Z"/></svg>
+            Geber ziehen
+          </button>
           <details id="dealerSetup" class="foldCard">
             <summary><span><strong>Geber & Sitzreihenfolge</strong><small id="dealerSetupSummary">Automatisch</small></span><b>▾</b></summary>
             <div class="foldBody">
@@ -202,6 +207,7 @@
         </div>
 
         <div class="card">
+          <button id="liveReplay" class="btn secondary replayBtn hidden" type="button">Partie-Replay</button>
           <div class="pointHistoryTitle"><span>Punkteverlauf</span><span class="small" id="activeRoundCount">0 Runden</span></div>
           <div id="activePointHistory"></div>
         </div>
@@ -213,6 +219,10 @@
         <img class="resultKing" src="koenig.webp" alt=""><div class="eyebrow">PARTIE BEENDET</div>
         <h2 id="resultTitle"></h2>
         <p id="resultDetail"></p>
+        <div class="resultExtras">
+          <button class="btn secondary replayBtn" id="finalReplay" type="button">Replay</button>
+          <button class="btn secondary" id="finalPoster" type="button">Siegerkarte</button>
+        </div>
         <div class="resultActions">
           <button type="button" class="btn good" id="rematch">Revanche</button>
           <button type="button" class="btn secondary" id="changeTeams">Zur Aufstellung</button>
@@ -377,6 +387,43 @@
 
 <div id="updateToast" class="updateToast hidden"><div><strong>Neue Version verfügbar</strong><span>App aktualisieren?</span></div><button id="applyUpdate" class="btn good" type="button">Aktualisieren</button></div>
 
+<dialog id="drawDialog" class="featureDialog" aria-labelledby="drawTitle">
+  <div class="featureHeading"><h2 id="drawTitle">Wer gibt?</h2><button class="iconBtn" type="button" aria-label="Schließen" data-dismiss>×</button></div>
+  <div class="drawTable">
+    <div id="drawCards"></div>
+    <p id="drawStatus" role="status">Zieh eine verdeckte Karte.</p>
+  </div>
+  <button type="button" class="btn good hidden" id="useDealer">Geber übernehmen</button>
+</dialog>
+<dialog id="replayDialog" class="featureDialog" aria-labelledby="replayTitle">
+  <div class="featureHeading"><h2 id="replayTitle">Partie-Replay</h2><button class="iconBtn" type="button" aria-label="Schließen" data-dismiss>×</button></div>
+  <div id="replayView">
+    <div class="replayStage">
+      <div id="frameLabel"></div>
+      <div id="frameScores"></div>
+      <svg id="trend" viewBox="0 0 350 110" aria-label="Punkte im Verlauf" role="img"></svg>
+      <input id="frameSlider" type="range" min="0" step="1" aria-label="Spielstand im Verlauf">
+      <div class="replayControls">
+        <button id="prevFrame" aria-label="Zurück" type="button">‹</button>
+        <button id="playFrames" type="button">Abspielen</button>
+        <button id="nextFrame" aria-label="Weiter" type="button">›</button>
+      </div>
+    </div>
+    <div id="frameInfo" role="status"></div>
+    <div id="bestPlays"></div>
+    <button id="makePoster" class="btn good" type="button">Ergebniskarte</button>
+  </div>
+  <div id="posterView" class="hidden">
+    <img id="posterPreview" alt="Vorschau der Ergebniskarte" hidden>
+    <div id="posterStatus" class="small" role="status"></div>
+    <div class="posterActions">
+      <button id="posterBack" type="button" class="btn secondary">Replay</button>
+      <button id="downloadPoster" type="button" class="btn secondary" disabled>PNG sichern</button>
+      <button id="sharePoster" type="button" class="btn good hidden">Teilen</button>
+    </div>
+  </div>
+</dialog>
+<script src="highlights.js"></script>
 <script src="stat-records.js"></script>
 <script src="announcement-stats.js"></script>
 <script src="stats-editor.js"></script>

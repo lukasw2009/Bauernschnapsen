@@ -26,6 +26,13 @@ Für den regulären Einsatz am Handy den gesamten App-Ordner auf einem Webserver
 - **Rückgängig** stellt den Stand und den Geber vor dem letzten Eintrag der aktiven Partie wieder her. Das funktioniert auch nach dem Wechsel zwischen pausierten Partien. Nach einer abgeschlossenen Partie kannst du direkt eine **Revanche** mit dem nächsten Geber starten.
 - Im **Verlauf** lassen sich Suchbegriffe kombinieren. „Anna Land“ findet Land-Runden mit Anna. Unter **Stand → Alle Einträge** siehst du nur die aktuelle Partie.
 
+## Vom ersten Geber bis zur Siegerkarte
+
+- Sobald alle Plätze besetzt sind, könnt ihr unter **Geber ziehen** eine verdeckte Karte aufdecken. Erst **Geber übernehmen** legt den ersten Geber fest.
+- Ab dem ersten Eintrag lässt sich die Partie unter **Stand → Partie-Replay** abspielen. Im **Verlauf** eine gespeicherte Partie aufklappen und **Replay** wählen. Das Replay zeigt die ganze Partie, auch bei aktivem Suchfilter. Der Regler ändert keine gespeicherten Punkte.
+- Tippe auf **Höchster Wert** oder **Längste Serie**, um zur entsprechenden Runde zu springen. Bei Gleichstand führt der Sprung zum ersten erreichten Rekord. Korrekturen und der Neustart nach einem Bommerl erscheinen als eigene Schritte.
+- **Aktuellen Stand als Bild** und **Siegerkarte** erzeugen lokal eine PNG-Datei mit 1080 × 1350 Pixeln. Das Bild enthält die Namen am Tisch und den letzten gespeicherten Stand. Vor dem Sichern oder Teilen siehst du eine Vorschau. **Teilen** erscheint nur in Browsern, die das Teilen von Dateien unterstützen.
+
 ## Eine Partie führen
 
 - Unter **Runde** Regelprofil wählen, Namen hinzufügen, Spieler auswählen und bei Bedarf Seite 1 festlegen. Geber und Sitzreihenfolge lassen sich aufklappen. Danach **Spiel starten**.
