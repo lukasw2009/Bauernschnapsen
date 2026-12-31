@@ -84,6 +84,11 @@ function migrateProfile(p){
 function normalizeData(d){
  if(!d||typeof d!=='object')d=fresh();
  if(!Array.isArray(d.profiles)||!d.profiles.length)d.profiles=[preset4(),preset2(),preset3()];
+ // Einmalig ergänzen. Bestehende Profile und pausierte Partien behalten ihre IDs.
+ if(!d.talonInstalled){
+  if(!d.profiles.some(p=>p?.talon))d.profiles.splice(1,0,Talon.preset(uid()));
+  d.talonInstalled=true;
+ }
  const profileIds=new Set();d.profiles=d.profiles.map(migrateProfile).map(p=>{if(profileIds.has(p.id))p.id=uid();profileIds.add(p.id);return p});
  d.activeProfileId=String(d.activeProfileId||'');if(!d.profiles.some(p=>p.id===d.activeProfileId))d.activeProfileId=d.profiles[0].id;
  const playerIds=new Set();d.players=(Array.isArray(d.players)?d.players:[]).map(p=>{let id=String(p?.id||uid());if(playerIds.has(id))id=uid();playerIds.add(id);return{id,name:String(p?.name||'Spieler'),archived:!!p?.archived}});
@@ -262,7 +267,7 @@ function roundValue(){const a=selectedAnnouncement();let v=a.normal?Number(selec
 function modifierLabel(){return selectedModifier==='base'?'Normal':modifierDef()?.name||'Normal'}
 function isDoubleFleckValue(id,name){return id==='double'||/doppel.*fleck|double/i.test(String(name||''))}
 function isDoubleFleckModifier(){const m=modifierDef();return !!m&&isDoubleFleckValue(m.id,m.name)}
-function isFleckModifier(){const m=modifierDef();return !!m&&(m.id==='fleck'||isDoubleFleckValue(m.id,m.name)||/fleck|kontra/i.test(m.name))}
+function isFleckModifier(){const m=modifierDef();return !!m&&(m.id==='talonRe'||m.id==='fleck'||isDoubleFleckValue(m.id,m.name)||/fleck|kontra/i.test(m.name))}
 function isHalfValue(id,name){return id==='half'||/halb|half/i.test(String(name||''))}
 function isHalfModifier(){const m=modifierDef();return !!m&&isHalfValue(m.id,m.name)}
 function isPlainSelection(){return selectedAnnouncement().normal&&selectedModifier==='base'}
@@ -281,7 +286,9 @@ function renderRoundActors(three){
  field('roundFlecker',isFleckModifier(),selectedFlecker,[selectedDeclarer],v=>selectedFlecker=v);
  field('roundDoubleFlecker',isDoubleFleckModifier(),selectedDoubleFlecker,[selectedDeclarer,selectedFlecker],v=>selectedDoubleFlecker=v);
  field('roundHalver',isHalfModifier(),selectedHalver,[],v=>selectedHalver=v);
- $('threeDeclarerLabel').textContent=plain?'Ergebnis für Spieler':'Ansager';
+ $('roundFleckerWrap').querySelector('label').textContent=Talon.enabled(profile())?'Wer gibt Kontra?':'Wer fleckt?';
+ $('roundFleckerWrap').querySelector('.actorHint').textContent=Talon.enabled(profile())?'Wähle einen der beiden Gegner.':'Die Person, die den ersten Fleck ansagt.';
+ $('threeDeclarerLabel').textContent=Talon.enabled(profile())?'Wer spielt allein?':plain?'Ergebnis für Spieler':'Ansager';
 }
 function restoreRoundSelection(r){
  if(isCorrection(r))return;
@@ -310,7 +317,7 @@ function previewText(outcome){
 function missingInput(){
  if(!Number.isFinite(roundValue())||roundValue()<=0)return 'Prüfe den Punktwert im Regelprofil.';
  if(!isPlainSelection()&&!data.active.includes(selectedDeclarer))return 'Wähle zuerst den Ansager.';
- if(isFleckModifier()&&(!data.active.includes(selectedFlecker)||selectedFlecker===selectedDeclarer))return 'Wähle eine andere Person für den ersten Fleck.';
+ if(isFleckModifier()&&(!data.active.includes(selectedFlecker)||selectedFlecker===selectedDeclarer))return Talon.enabled(profile())?'Wähle den Gegner, der Kontra gibt.':'Wähle eine andere Person für den ersten Fleck.';
  if(isDoubleFleckModifier()&&(!data.active.includes(selectedDoubleFlecker)||[selectedDeclarer,selectedFlecker].includes(selectedDoubleFlecker)))return 'Wähle eine dritte Person für den Doppelfleck.';
  if(isHalfModifier()&&!data.active.includes(selectedHalver))return 'Wähle die Person, die halbiert.';
  if(threePlayerMode()&&!data.active.includes(selectedDeclarer))return 'Wähle einen Spieler.';
@@ -462,21 +469,22 @@ function renderProfiles(){
  const opts=data.profiles.map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
  const select=$('quickProfile'),p=profile();
  select.innerHTML=opts;select.value=data.activeProfileId;select.disabled=data.started;
+ Talon.setup(p);
  $('profileSizes').replaceChildren();
  for(const n of [2,3,4]){
-  const option=data.profiles.find(item=>item.players===n);
+  const option=(n===3&&data.profiles.find(Talon.enabled))||data.profiles.find(item=>item.players===n);
   if(!option)continue;
   const b=document.createElement('button');
   b.type='button';b.textContent=n+' Spieler';
   b.setAttribute('aria-pressed',String(n===p.players));
   b.onclick=()=>{
-   if(data.started||profile().players===n)return;
+   if(data.started||profile().id===option.id||(profile().players===n&&n!==3))return;
    select.value=option.id;select.dispatchEvent(new Event('change'));
   };
   $('profileSizes').append(b);
  }
  const limit=p.scoreMode==='down'?p.limit+' auf 0':'0 auf '+p.limit;
- $('subtitle').textContent=[limit+' Punkte',threePlayerMode()?'Jeder für sich':p.bommerl?p.bommerl+' Bommerl':'Ohne Bommerl'].join('  ·  ');
+ $('subtitle').textContent=[limit+' Punkte',Talon.enabled(p)?'1 gegen 2 · 6 Karten + Talon':threePlayerMode()?'Jeder für sich':p.bommerl?p.bommerl+' Bommerl':'Ohne Bommerl'].join('  ·  ');
 }
 function renderSetup(){
  if(data.started)return;
@@ -594,7 +602,15 @@ function renderRoundControls(){
  $('mobileModifier').classList.toggle('hidden',!allowed.length);
  $('normalPointsWrap').classList.toggle('hidden',!a.normal);
  renderChoices('normalPointsButtons',null,p.normalPoints.map(n=>({value:n,label:fmt(n)})),selectedNormal,n=>{selectedNormal=n});
- const dw=$('threeDeclarerWrap'),db=$('threeDeclarerButtons');dw?.classList.toggle('hidden',!three);if(three&&db){if(!selectedDeclarer||!data.active.includes(selectedDeclarer))selectedDeclarer=nextDealer(currentDealer())||data.active[0]||null;db.innerHTML='';data.active.forEach(id=>{const b=document.createElement('button');b.type='button';b.className='choiceBtn'+(selectedDeclarer===id?' active':'');b.textContent=pname(id);b.onclick=()=>{selectedDeclarer=id;renderRoundControls()};db.appendChild(b)})}
+ const dw=$('threeDeclarerWrap');
+ dw.classList.toggle('hidden',!three);
+ if(three){
+  const rufer=nextDealer(currentDealer());
+  const seats=Talon.enabled(p)?Talon.eligible(a.name,data.active,rufer):data.active;
+  if(!seats.includes(selectedDeclarer))selectedDeclarer=seats.includes(rufer)?rufer:seats[0];
+  renderChoices('threeDeclarerButtons',null,seats.map(id=>({value:id,label:pname(id)})),selectedDeclarer,id=>selectedDeclarer=id);
+  Talon.round(p,a.name,pname(rufer),pname(selectedDeclarer),selectedModifier);
+ }else $('talonRound').hidden=true;
  renderRoundActors(three);
  $('modifierWrap').classList.toggle('hidden',!allowed.length);
  $('roundValue').textContent=fmt(roundValue())+(roundValue()===1?' Punkt':' Punkte');

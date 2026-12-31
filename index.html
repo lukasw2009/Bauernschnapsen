@@ -20,6 +20,7 @@
   <link rel="stylesheet" href="royal.css">
   <link rel="stylesheet" href="highlights.css">
   <link rel="stylesheet" href="print.css">
+  <link rel="stylesheet" href="talon.css">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" sizes="180x180">
@@ -64,6 +65,7 @@
             </div>
             <div id="profileSizes" role="group" aria-label="Spieleranzahl"></div>
             <div class="profileMeta" id="subtitle"></div>
+            <button type="button" id="talonSetup" hidden>So spielt ihr zu dritt →</button>
           </div>
         <div id="pausedGamesCard" class="card pausedCard hidden">
           <div class="cardTitleRow"><div><h2>Pausierte Partien</h2><div class="sectionHint" id="pausedGamesHint"></div></div></div>
@@ -137,6 +139,10 @@
           <span class="label desktopLabel">Spielart</span>
           <div id="announcementButtons" class="choiceGrid"></div>
 
+          <div id="talonRound" hidden>
+            <strong id="talonLead"></strong><span id="talonHint"></span><br>
+            <button id="talonHelp" type="button">Spielregeln ansehen →</button>
+          </div>
           <div id="normalPointsWrap" class="field">
             <span class="label">Normales Spiel zählt</span>
             <div id="normalPointsButtons" class="hScroll compactChoices"></div>
@@ -462,6 +468,40 @@
 <script src="announcement-stats.js"></script>
 <script src="stats-editor.js"></script>
 <script src="scoring.js"></script>
+<dialog id="talonGuide" aria-labelledby="talonTitle">
+  <form method="dialog"><h2 id="talonTitle">Talonschnapsen</h2><button class="btn secondary smallBtn">Schließen</button></form>
+  <details id="talonPairs">
+    <summary>20er und 40er beim Schnapser</summary>
+    <p>Wer ausspielt, zeigt König und Ober derselben Farbe und spielt eine der beiden Karten aus. In Trumpf zählt das 40 Augen, sonst 20. Das gilt auch beim Kontra-Schnapser.</p>
+    <table><thead><tr><th>Vor Stich</th><th>20er</th><th>40er</th></tr></thead>
+    <tbody><tr><td>1</td><td>Nein</td><td>Nein</td></tr><tr><td>2 und 3</td><td>Ja</td><td>Ja</td></tr><tr><td>4</td><td>Ab 46 Augen</td><td>Nein</td></tr></tbody></table>
+    <p><b>26 + 40 = 66.</b> Nach 26 Augen im ersten Stich gewinnst du mit einem 40er vor dem zweiten sofort.</p>
+    <p><b>45 + 20 = 65.</b> Meldest du vor dem vierten Stich, endet das Spiel sofort. Mit 65 verlierst du. Spielst du ohne Meldung, kannst du die fehlenden Augen noch im Stich holen.</p>
+  </details>
+  <details id="talonDeal">
+    <summary>Austeilen, Trumpf und Talon</summary>
+    <p>Setzt euch in der Reihenfolge der Spielerliste im Uhrzeigersinn. Der Geber verteilt je 3 Karten. Links vom Geber sitzt der Rufer. Er wählt aus seinen Karten Trumpf oder deckt dafür eine seiner nächsten Karten auf.</p>
+    <p>2 Karten verdeckt in die Mitte legen, dann nochmals je 3 austeilen. Jeder hält jetzt 6 Karten. Nach jeder Runde gibt der nächste Spieler.</p>
+    <p>Der Rufer beginnt mit der Ansage. Reihum höher bieten oder „Weiter“ sagen. Wer überboten wird, darf noch einmal erhöhen. Ohne Gebot spielt der Rufer normal.</p>
+    <p>Wer das höchste Spiel hat, darf bis zu zwei Handkarten gegen den Talon tauschen und danach noch höher ansagen. Die abgelegten Karten zählen nicht als Stich.</p>
+  </details>
+  <details id="talonBids"><summary>Ansagen und Spielwerte</summary><div id="talonGames"></div></details>
+  <details>
+    <summary>Stiche und Augen</summary>
+    <p>Die stärkste Karte ist die Sau (11), dann folgen Zehner (10), König (4), Ober (3) und Unter (2). Beim Zehnerloch gilt eine andere Reihenfolge.</p>
+    <p>Bediene die ausgespielte Farbe und stich höher, wenn möglich. Fehlt dir die Farbe, musst du trumpfen und wenn möglich übertrumpfen. Sonst darfst du abwerfen. Das gilt auch gegenüber deinem Partner. Wer sticht, spielt weiter.</p>
+    <p>Im normalen Spiel darfst du beim Ausspielen König und Ober gemeinsam zeigen und eine der Karten spielen. Das zählt 20 Augen oder 40 in Trumpf, sobald du einen Stich hast. Bei den übrigen Ansagen außer Schnapser und Kontra-Schnapser gibt es keine Meldungen.</p>
+  </details>
+  <details id="talonScore">
+    <summary>Wertung und Kontra</summary>
+    <p>Jeder zählt einzeln von <b id="talonTarget"></b>. Wähle die Spielart, die allein spielende Person und die Gewinnerseite. Gewinnt das Duo, schreiben beide den vollen Wert. Bei einem verlorenen Gang mit 9 Punkten kommen beide von 24 auf 15.</p>
+    <p id="talonNormal">Normal gewinnt, wer zuerst 66 Augen erreicht und meldet, sonst der letzte Stich. Die Gegner zählen gemeinsam. Die Verliererseite hat mindestens 33 Augen → 1 Punkt, unter 33 mit Stich → 2 Punkte, keinen Stich → 3 Punkte.</p>
+    <p>Nach dem Tausch darf ein Gegner Kontra geben (doppelt). Der Alleinspieler kann mit Re antworten (vierfach). Bei den beiden 12er-Spielen gibt es nur Kontra, ab 18 Punkten beides nicht. Die App zeigt die im Profil erlaubten Wertungen.</p>
+    <p>Wer das Ziel erreicht, gewinnt. Erreichen es beide Gegner gleichzeitig, gewinnen beide. Wer noch bei 24 steht, ist bei der Standardwertung Schneider.</p>
+  </details>
+  <p class="small">Variante nach <a href="https://schnapsen.online/spielregeln/talonschnapsen" target="_blank" rel="noopener noreferrer">schnapsen.online</a>. Für eigene Punktwerte vor dem Start „Regeln“ öffnen.</p>
+</dialog>
+<script src="talon.js"></script>
 <script src="app.js"></script>
 <script src="redesign.js"></script>
 <script src="accessibility.js"></script>

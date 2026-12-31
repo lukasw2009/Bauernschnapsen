@@ -19,7 +19,7 @@
   const num = value => numberFormat.format(value);
   const signed = value => value > 0 ? '+' + num(value) : value < 0 ? '−' + num(-value) : '0';
   const compareNames = (a, b) => a.localeCompare(b, 'de', { sensitivity: 'base' });
-  const isDoubleFleckRound = round => String(round.modifierId || '') === 'double' || /doppel.*fleck|double/i.test(String(round.modifier || ''));
+  const isDoubleFleckRound = round => round.modifierId === 'talonRe' || String(round.modifierId || '') === 'double' || /doppel.*fleck|double/i.test(String(round.modifier || ''));
   const isFleckRound = round => isDoubleFleckRound(round) || String(round.modifierId || '') === 'fleck' || /fleck|kontra/i.test(String(round.modifier || ''));
   const isHalfRound = round => String(round.modifierId || '') === 'half' || /halb|half/i.test(String(round.modifier || ''));
   function declarationApplies(round) {
@@ -101,7 +101,8 @@
     return {
       declarations: declarerId,
       flecks: fleckerId,
-      doubleFlecks: doubleId !== fleckerId && (!distinctActors || doubleId !== declarerId) ? doubleId : null,
+      // Bei Re antwortet immer der Alleinspieler auf das Kontra.
+      doubleFlecks: round.modifierId === 'talonRe' ? declarerId : doubleId !== fleckerId && (!distinctActors || doubleId !== declarerId) ? doubleId : null,
       halves: isHalfRound(round) ? idOf(round.halverId) : null
     };
   }
